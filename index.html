@@ -344,7 +344,7 @@ function cardHTML(c, extra=''){
   const t = TYPES[c.type] ? c.type : 'standard';
   const art = c.img && c.pesdb; /* carta inteira do pesdb já tem nome e geral desenhados */
   return `<div class="pc t-${t}${c.img?' has-img':''}${art?' art':''} ${extra}" title="${esc(c.name)} · ${esc(posL(c.pos))} · ${esc(styleL(c.style))}">
-    ${c.img?`<img src="${esc(c.img)}" alt="">`:''}<div class="ini">${esc(initials(c.name))}</div>
+    ${c.img?`<img src="${esc(c.img)}" alt="" referrerpolicy="no-referrer" loading="lazy"${c.shot?` data-alt="${esc(c.shot)}"`:''}>`:''}<div class="ini">${esc(initials(c.name))}</div>
     ${c.img?'':`<div class="ov">${esc(c.ovr||'')}<small>${esc(posL(c.pos))}</small></div>`}
     ${art?'':`<div class="nm">${esc(c.name)}</div>`}</div>`;
 }
@@ -364,8 +364,10 @@ function fit(card, slot){
   if (slot.style && card.style === slot.style){ st = 45; stK='ok'; }
   else if (slot.style && famOf(slot.style).some(f=>f.includes(card.style))){ st = 22; stK='mid'; }
   else if (!slot.style){ stK='mid'; }
-  const ovr = (Number(card.ovr)||70) - 70;
-  return {score: pos + st + ovr*1.6, posK, stK};
+  /* força: geral (ou máximo) e bônus se a carta está no top 10 do meta da posição */
+  const ovr = (Number(card.max||card.ovr)||70) - 70;
+  const meta = card.pesdb && META?.positions?.[slot.pos]?.some(m=>m.id===card.pesdb) ? 18 : 0;
+  return {score: pos + st + ovr*1.6 + meta, posK, stK};
 }
 /* algoritmo húngaro (maximiza a soma dos encaixes) */
 function hungarian(cost){ // cost[n][m], n<=m, minimiza
@@ -406,8 +408,21 @@ function render(){
 }
 const demoNote = () => S.demo ? `<p class="note">Você está vendo um exemplo com cartas e formação de mentira. <button class="btn sm ghost" data-act="cleardemo">Tirar exemplo</button></p>` : '';
 
+S.field = 'ref';
+/* formação em campo: a da referência, ou a minha com os estilos emprestados da referência (mesma posição) */
+function activeForm(f){
+  const m = myForm();
+  if (S.field!=='mine' || !m) return f;
+  const slots = m.slots.map(s=>({...s, style:null, player:''}));
+  if (f){
+    const cost = slots.map(s=>f.slots.map(r=>r.pos===s.pos?0:(NEAR[s.pos]||[]).includes(r.pos)?5:20));
+    const a = slots.length<=f.slots.length ? hungarian(cost) : [];
+    slots.forEach((s,i)=>{ const r = f.slots[a[i]]; if (r && cost[i][a[i]]<20){ s.style = r.style; s.player = r.player; } });
+  }
+  return {...m, id:(f?.id||'x')+':mine', slots, teamStyle:f?.teamStyle, title:f?.title};
+}
 function renderBuild(){
-  const forms = S.forms;
+  const forms = refForms();
   if (!S.selForm || !forms.find(f=>f.id===S.selForm)) S.selForm = forms[0]?.id || null;
   const f = forms.find(x=>x.id===S.selForm);
   if (!forms.length || !S.cards.length){
@@ -426,18 +441,20 @@ function renderBuild(){
         </div></div>`;
     return;
   }
-  const r = S.result && S.result.formId===f.id ? S.result : null;
+  const F = activeForm(f);
+  const r = S.result && S.result.formId===F.id ? S.result : null;
   $('app').innerHTML = `<div class="ph"><div><h1>Montar time</h1><p>Escolha a formação de referência e aperte Montar. Cada posição recebe a sua carta que mais combina com a posição e o estilo de jogo do original.</p></div></div>
     <div class="bar">
       <select id="formSel" aria-label="Formação de referência">${forms.map(x=>`<option value="${esc(x.id)}"${x.id===f.id?' selected':''}>${esc(x.title||'Formação')} · ${esc(x.formation||'')}</option>`).join('')}</select>
       <button class="btn pri" data-act="build">${r?'Refazer ao vivo':'Montar meu time'}</button>
       <button class="btn" data-act="print" data-kind="cards">${ICON_PRINT}Adicionar cartas</button>
     </div>
+    <div class="seg" role="group" aria-label="Formação em campo" style="margin:-4px 0 14px"><button class="f" data-field="ref" aria-pressed="${S.field!=='mine'}">Campo igual à referência</button><button class="f" data-field="mine" aria-pressed="${S.field==='mine'}"${myForm()?'':' disabled title="Printe sua formação em Meu time"'}>Na minha formação${myForm()?' · '+esc(myForm().formation||''):''}</button></div>
     ${tecHTML(f)}
     <div class="build">
-      <div><div class="pitch" id="pitch">${pitchHTML(f, r)}</div>
-        <p class="note">Formação ${esc(f.formation||'')} ${f.teamStyle?`· estilo do time: ${esc(f.teamStyle)}`:''} · referência: ${esc(f.title||'')}</p></div>
-      <aside class="side" id="side">${sideHTML(f, r)}</aside>
+      <div><div class="pitch" id="pitch">${pitchHTML(F, r)}</div>
+        <p class="note">${S.field==='mine'&&myForm()?`Sua formação ${esc(F.formation||'')}, com os estilos da referência`:`Formação ${esc(f.formation||'')}`} ${f.teamStyle?`· estilo do time: ${esc(f.teamStyle)}`:''} · referência: ${esc(f.title||'')}</p></div>
+      <aside class="side" id="side">${sideHTML(F, r)}</aside>
     </div>${demoNote()}`;
 }
 function pitchHTML(f, r){
@@ -468,7 +485,8 @@ function sideHTML(f, r){
 }
 
 async function build(){
-  const f = S.forms.find(x=>x.id===S.selForm); if (!f) return;
+  const f0 = S.forms.find(x=>x.id===S.selForm); if (!f0) return;
+  const f = activeForm(f0);
   const res = assign(f, S.cards);
   S.result = {formId:f.id, picks:res.picks, bench:res.bench, coach:''};
   const order = f.slots.map((s,i)=>i).sort((a,b)=>(POS[f.slots[a].pos]?.line??0)-(POS[f.slots[b].pos]?.line??0));
@@ -508,10 +526,20 @@ async function coach(f, r){
   }catch(e){ if ($('coach')) $('coach').textContent = e.code==='rate_limited' ? 'Muitos pedidos agora; tente de novo em um minuto.' : 'Não deu para gerar a análise agora.'; }
 }
 
+/* minha formação: a escalação que eu uso no jogo (fica separada das de referência) */
+const myForm = () => S.forms.find(f=>f.mine) || null;
+const refForms = () => S.forms.filter(f=>!f.mine);
+/* coloca as cartas na minha formação: cada posição com a carta do grupo que mais combina */
+function myPitch(){
+  const f = myForm(); if (!f) return '';
+  const tit = S.cards.filter(c=>grpOf(c)==='titular');
+  const r = assign(f, tit.length ? tit : []);
+  return `<div class="pitch" style="max-width:520px">${pitchHTML(f, {picks:r.picks})}</div>`;
+}
 function renderForms(){
   $('app').innerHTML = `<div class="ph"><div><h1>Formações de referência</h1><p>Prints das escalações dos melhores jogadores. A página lê o esquema, a posição e o estilo de jogo de cada jogador.</p></div>
       <div class="bar" style="margin:0"><button class="btn" data-act="manualform">Montar à mão</button><button class="btn pri" data-act="print" data-kind="form">${ICON_PRINT}Printar formação</button></div></div>
-    ${S.forms.length ? `<div class="forms">${S.forms.map(f=>`<article class="card fc">
+    ${refForms().length ? `<div class="forms">${refForms().map(f=>`<article class="card fc">
         <div class="shot" style="${f.shot?`background-image:url('${esc(f.shot)}')`:''}"></div>
         <div class="bd"><h3>${esc(f.title||'Formação')}</h3><div class="muted">${esc(f.formation||'')}${f.teamStyle?' · '+esc(f.teamStyle):''} · ${f.slots.length} jogadores</div>
           <div style="display:flex;gap:4px;flex-wrap:wrap">${f.slots.map(s=>`<span class="chip" title="${esc(styleL(s.style))}">${esc(posL(s.pos))}</span>`).join('')}</div></div>
@@ -531,6 +559,9 @@ function renderCards(){
   $('app').innerHTML = `<div class="ph"><div><h1>Meu time</h1><p>${S.cards.length} cartas salvas. Printe seus titulares, reservas e não relacionados: cada print já entra direto no lugar certo.</p></div>
       <div class="bar" style="margin:0"><button class="btn" data-act="manualcard">Adicionar à mão</button><button class="btn pri" data-act="print" data-kind="cards">${ICON_PRINT}Printar cartas</button></div></div>
     ${last && last.length ? `<div class="card banner"><span>Entraram <b>${last.length} cartas</b> em ${esc(GROUPS[S.lastAdd.grupo])}${S.lastAdd.ocr?' (lidas sem IA: confira nome, posição e estilo)':''}.</span><span class="bar" style="margin:0"><button class="btn sm" data-act="fixlast">Corrigir essas</button><button class="btn sm ghost" data-act="oklast">Está certo</button></span></div>` : ''}
+    <section class="tsec" style="margin-top:0"><h2>Minha formação <small>${myForm()?esc(myForm().formation||''):'ainda não tem'}</small>
+      <span class="bar" style="margin:0 0 0 auto"><button class="btn sm ghost" data-act="manualmy">Montar à mão</button><button class="btn sm" data-act="print" data-kind="myform">${ICON_PRINT}Printar minha formação</button></span></h2>
+      ${myForm() ? `<div class="build" style="grid-template-columns:minmax(0,1fr)">${myPitch()}</div><p class="note">Do jeito que está no seu jogo. Os titulares entram nas posições que mais combinam.</p>` : `<div class="card empty" style="padding:18px">Printe a tela da sua escalação no jogo para o campo ficar igual ao seu.</div>`}</section>
     ${S.cards.length ? `<div class="filters" role="group" aria-label="Filtrar por posição"><button class="f" data-f="all" aria-pressed="${S.filter==='all'}">Todas ${S.cards.length}</button>${POS_KEYS.filter(p=>counts[p]).map(p=>`<button class="f" data-f="${p}" aria-pressed="${S.filter===p}">${posL(p)} ${counts[p]}</button>`).join('')}</div>
       ${Object.entries(GROUPS).map(([g,l])=>{ const cs = by(g); const total = S.cards.filter(c=>grpOf(c)===g).length;
         return `<section class="tsec"><h2>${l} <small>${total}${g==='titular'?' de 11':''}</small><button class="btn sm ghost" data-act="print" data-kind="cards" data-grupo="${g}" style="margin-left:auto">${ICON_PRINT}Printar ${l.toLowerCase()}</button></h2>
@@ -656,8 +687,8 @@ function openDlg(title, body, foot){ $('dlgT').textContent = title; $('dlgB').in
 function closeDlg(){ $('dlg').close(); cap = null; }
 function startPrint(kind, grupo){
   cap = {kind, grupo: grupo || S.lastGrupo || 'titular'};
-  const what = kind==='form' ? 'o campo com a formação do jogador top' : 'os jogadores desse grupo';
-  openDlg(kind==='form'?'Printar formação de referência':'Printar minhas cartas', `
+  const what = kind==='form' ? 'o campo com a formação do jogador top' : kind==='myform' ? 'o campo da sua escalação no jogo' : 'os jogadores desse grupo';
+  openDlg(kind==='form'?'Printar formação de referência':kind==='myform'?'Printar minha formação':'Printar minhas cartas', `
     ${kind==='cards'?`<div class="grp" role="group" aria-label="Esse print é de">${Object.entries(GROUPS).map(([k,l])=>`<button class="f" data-cg="${k}" aria-pressed="${cap.grupo===k}">${l}</button>`).join('')}</div>`:''}
     <div class="drop" id="drop">
       <h3>Selecione ${what}</h3>
@@ -749,9 +780,56 @@ function thumb(src, box, w=200, q=.72){
   return o.toDataURL('image/webp', q);
 }
 
+/* ======================= base de cartas do pesdb (dentro do site) ======================= */
+let DB = null;
+const PESDB_TYPE = {'Epic':'epic','Big Time':'bigtime','Show Time':'showtime','Highlight':'highlight','POTW':'potw','Legendary':'legend','Standard':'standard','Trending':'potw'};
+const pesdbImg = id => `https://pesdb.net/assets/img/card/f${id}.png`;
+async function getDB(){
+  if (DB) return DB;
+  try{
+    const d = await fetch('data/cartas.json').then(r=>r.json());
+    const by = new Map();
+    const cards = d.cards.map(([id,name,pos,ovr,max,t,style,defStyle])=>({id,name,pos,ovr,max,typeName:d.types[t]||'',style,defStyle}));
+    for (const c of cards){ const k = nkey(c.name); (by.get(k) || by.set(k,[]).get(k)).push(c); }
+    DB = {cards, by};
+  }catch(e){ DB = {cards:[], by:new Map()}; }
+  return DB;
+}
+/* transforma uma carta da base no formato do site, com a foto da carta */
+function dbCard(c, seenOvr, extra={}){
+  return {id:'p'+c.id, pesdb:c.id, name:c.name, pos:c.pos, alt:[], ovr:seenOvr||c.max, base:c.ovr, max:c.max,
+    style:styleKey(c.style, c.defStyle), rawStyle:c.style, defStyle:c.defStyle, type:PESDB_TYPE[c.typeName]||'standard', typeName:c.typeName,
+    img:pesdbImg(c.id), created:Date.now(), ...extra};
+}
+/* versões da mesma carta pelo nome (aceita erro pequeno de leitura) */
+function dbVersions(name){
+  if (!DB) return [];
+  const k = nkey(name); if (!k) return [];
+  let v = DB.by.get(k);
+  if (!v){ /* sobrenome sozinho ou erro de 1-2 letras */
+    let best = null, bd = 3;
+    for (const [kk, list] of DB.by){ if (kk[0]!==k[0] && kk.split(' ').pop()!==k) continue;
+      if (kk.split(' ').pop()===k && k.length>=5){ best = list; bd = 0; break; }
+      const d = lev(kk, k, 2); if (d < bd){ bd = d; best = list; } }
+    v = bd <= (k.length>=10?2:1) ? best : null;
+  }
+  return v || [];
+}
+/* escolhe a versão certa: mesma posição, geral visto dentro do intervalo, tipo igual */
+function dbPick(name, ovr, pos, type){
+  const vs = dbVersions(name); if (!vs.length) return null;
+  const sc = c => (pos && c.pos===pos?30:0) + (type && PESDB_TYPE[c.typeName]===type?20:0) + (ovr ? (c.ovr<=ovr && ovr<=c.max ? 40 : -Math.min(Math.abs(ovr-c.max),Math.abs(ovr-c.ovr))) : 0) + c.max/100;
+  return vs.slice().sort((a,b)=>sc(b)-sc(a))[0];
+}
+/* foto da carta: se a do pesdb não abrir (ex.: dentro do Claude), usa o recorte do print */
+document.addEventListener('error', e=>{ const im = e.target; if (im.tagName==='IMG' && im.dataset.alt && im.src!==im.dataset.alt){ im.src = im.dataset.alt; } }, true);
+
 /* ======================= cartas lidas entram direto no time ======================= */
 const nkey = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
 async function addCards(list, grupo, ocr){
+  await getDB();
+  list = list.map(c=>{ if (c.pesdb) return c; const m = dbPick(c.name, c.ovr, c.pos, c.type);
+    return m ? dbCard(m, c.ovr, {shot:c.img||null}) : c; });
   const ids = [];
   for (const c of list){
     if (!c.name || !c.name.trim()) continue;
@@ -788,7 +866,8 @@ async function getNames(){
   if (NAMES) return NAMES;
   let list = [];
   try{ list = await fetch('data/nomes.json').then(r=>r.json()); }catch(e){}
-  const extra = [...Object.values(META?.positions||{}).flat().map(c=>c.name), ...S.cards.filter(c=>!c.demo).map(c=>c.name)];
+  await getDB();
+  const extra = [...DB.cards.map(c=>c.name), ...Object.values(META?.positions||{}).flat().map(c=>c.name), ...S.cards.filter(c=>!c.demo).map(c=>c.name)];
   const set = new Map(); /* chave normalizada -> nome bonito */
   for (const n of list) set.set(n, n.replace(/\b\w/g, ch=>ch.toUpperCase()));
   for (const n of extra) set.set(nkey(n), n);
@@ -937,6 +1016,7 @@ const CARD_RULES = `Posições (use só estas chaves): ${POS_KEYS.join(', ')} (G
 Estilos de jogo (use só estes nomes em inglês, traduza do que estiver escrito no print): ${STYLE_KEYS.join(', ')}. Se não der para ver, use null.
 Tipos de carta (chaves): epic, bigtime, showtime, highlight, potw, legend, standard. Deduza pela arte/borda da carta; se não souber, standard.`;
 async function readImages(){
+  if (cap.kind==='myform'){ cap.kind = 'form'; cap.mine = true; }
   if (!S.sample) return readOCR();
   const kind = cap.kind, n = cap.canvases.length;
   const crops = cap.canvases.map((_,i)=>cropped(i));
@@ -983,11 +1063,34 @@ const posOpts = v => POS_KEYS.map(p=>`<option value="${p}"${p===v?' selected':''
 const styleOpts = v => `<option value="">Sem estilo</option>`+STYLE_KEYS.map(s=>`<option value="${esc(s)}"${s===v?' selected':''}>${esc(STYLES[s])}</option>`).join('');
 const typeOpts = v => Object.entries(TYPES).map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('');
 let pending = null;
+const verLabel = v => `${v.typeName||'Padrão'} · ${posL(v.pos)} · ${v.ovr}→${v.max} · ${metaStyleL(v.style!=='Basic'?v.style:v.defStyle)}`;
+function verOpts(c){
+  const vs = dbVersions(c.name);
+  if (!vs.length) return `<option value="">${DB?'Carta não achada na base':'Carregando a base…'}</option>`;
+  const cur = c.pesdb || dbPick(c.name, c.ovr, c.pos, c.type)?.id;
+  return `<option value="">Escolha a versão da carta</option>` + vs.slice(0,30).map(v=>`<option value="${esc(v.id)}"${v.id===cur?' selected':''}>${esc(verLabel(v))}</option>`).join('');
+}
+function fillRow(row, v){
+  const c = pending.list[+row.dataset.i], d = dbCard(v, Number(row.querySelector('[data-k=ovr]').value)||null, {id:c.id, grupo:c.grupo, shot:c.shot||(!c.pesdb?c.img:null)});
+  pending.list[+row.dataset.i] = d;
+  row.querySelector('[data-k=name]').value = d.name; row.querySelector('[data-k=pos]').value = d.pos;
+  row.querySelector('[data-k=style]').value = d.style||''; row.querySelector('[data-k=type]').value = d.type;
+  if (!row.querySelector('[data-k=ovr]').value) row.querySelector('[data-k=ovr]').value = d.ovr;
+  row.querySelector('.rvc').innerHTML = cardHTML(d);
+}
+document.addEventListener('change', e=>{
+  const row = e.target.closest('#dlgB .rv'); if (!row || pending?.kind!=='cards') return;
+  if (e.target.dataset.k==='ver' && e.target.value){ const v = DB.cards.find(x=>x.id===e.target.value); if (v) fillRow(row, v); }
+  if (e.target.dataset.k==='name'){ const c = pending.list[+row.dataset.i]; c.name = e.target.value; const sel = row.querySelector('[data-k=ver]'); sel.innerHTML = verOpts({...c, pesdb:null});
+    const v = dbPick(c.name, Number(row.querySelector('[data-k=ovr]').value)||null, row.querySelector('[data-k=pos]').value); if (v) fillRow(row, v); }
+});
 function reviewCards(list, editing=false){
   pending = {kind:'cards', list, editing};
-  openDlg(editing?(list.length>1?`Corrigir ${list.length} cartas`:'Corrigir carta'):`Encontrei ${list.length} cartas`, `<p class="muted" style="margin-top:0">Confira se está igual ao print e corrija o que precisar.</p><div class="review">${list.map((c,i)=>`
-    <div class="rv" data-i="${i}"><div style="width:56px">${cardHTML(c)}</div><div class="fs">
-      <input aria-label="Nome" data-k="name" value="${esc(c.name)}"><input aria-label="Geral" data-k="ovr" inputmode="numeric" value="${esc(c.ovr||'')}">
+  if (!DB) getDB().then(()=>{ if (pending?.list===list) document.querySelectorAll('#dlgB [data-k=ver]').forEach(sel=>{ sel.innerHTML = verOpts(list[+sel.closest('.rv').dataset.i]); }); });
+  openDlg(editing?(list.length>1?`Corrigir ${list.length} cartas`:'Corrigir carta'):`Encontrei ${list.length} cartas`, `<p class="muted" style="margin-top:0">Escreva o nome e escolha a versão: foto, estilo, posição e tipo entram sozinhos.</p><div class="review">${list.map((c,i)=>`
+    <div class="rv" data-i="${i}"><div style="width:56px" class="rvc">${cardHTML(c)}</div><div class="fs">
+      <select aria-label="Versão da carta" data-k="ver" style="grid-column:1/-1">${verOpts(c)}</select>
+      <input aria-label="Nome" data-k="name" value="${esc(c.name)}" placeholder="Nome do jogador"><input aria-label="Geral" data-k="ovr" inputmode="numeric" value="${esc(c.ovr||'')}">
       <select aria-label="Posição" data-k="pos">${posOpts(c.pos)}</select><select aria-label="Estilo de jogo" data-k="style">${styleOpts(c.style)}</select>
       <select aria-label="Tipo de carta" data-k="type">${typeOpts(c.type)}</select>
       ${editing?'':`<label class="chip" style="justify-content:center;min-height:36px"><input type="checkbox" data-k="keep" checked style="min-height:0;width:auto"> salvar</label>`}
@@ -995,6 +1098,7 @@ function reviewCards(list, editing=false){
     `<button class="btn ghost" data-act="close">Cancelar</button><button class="btn pri" data-act="savecards">${editing?'Salvar':'Salvar cartas'}</button>`);
 }
 function reviewForm(form, isNew){
+  if (cap?.mine && isNew){ form.mine = true; form.title = 'Minha formação'; }
   pending = {kind:'form', form, isNew};
   openDlg(isNew?'Formação lida':'Corrigir formação', `
     <div class="fs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px">
@@ -1011,10 +1115,10 @@ async function savePending(){
   const rows = [...document.querySelectorAll('#dlgB .rv')];
   if (pending.kind==='cards'){
     const keep = [];
-    rows.forEach(r=>{ const c = pending.list[+r.dataset.i]; const v = k => r.querySelector(`[data-k=${k}]`);
+    rows.forEach(r=>{ const v = k => r.querySelector(`[data-k=${k}]`);
       if (v('keep') && !v('keep').checked) return;
       if (!v('name').value.trim()) return;
-      c.name = v('name').value.trim().slice(0,40) || c.name; c.ovr = Number(v('ovr').value)||null; c.pos = v('pos').value; c.style = v('style').value || null; c.type = v('type').value; keep.push(c); });
+      const c2 = pending.list[+r.dataset.i]; c2.name = v('name').value.trim().slice(0,40) || c2.name; c2.ovr = Number(v('ovr').value)||null; c2.pos = v('pos').value; c2.style = v('style').value || null; c2.type = v('type').value; keep.push(c2); });
     for (const c of keep){ const i = S.cards.findIndex(x=>x.id===c.id); if (i>=0) S.cards[i] = c; else S.cards.push(c); }
     closeDlg(); toast(pending.editing ? (keep.length>1?'Cartas salvas.':'Carta salva.') : `${keep.length} cartas salvas.`); if (pending.editing) S.lastAdd = null;
     for (const c of keep) await saveItem('card', c);
@@ -1026,10 +1130,11 @@ async function savePending(){
     document.querySelectorAll('#dlgB [data-fk]').forEach(i=>{ f[i.dataset.fk] = i.value.trim() || (i.dataset.fk==='teamStyle'?null:f[i.dataset.fk]); });
     rows.forEach(r=>{ const s = f.slots[+r.dataset.i]; s.player = r.querySelector('[data-k=player]').value.trim(); s.pos = r.querySelector('[data-k=pos]').value; s.style = r.querySelector('[data-k=style]').value || null; });
     if (!f.shot) layout(f.slots);
+    if (f.mine){ for (const o of S.forms.filter(x=>x.mine && x.id!==f.id)){ await delItem('form', o.id); } S.forms = S.forms.filter(x=>!x.mine || x.id===f.id); }
     const i = S.forms.findIndex(x=>x.id===f.id); if (i>=0) S.forms[i] = f; else S.forms.unshift(f);
-    S.selForm = f.id; S.result = null; closeDlg(); toast('Formação salva.');
+    if (!f.mine) S.selForm = f.id; S.result = null; closeDlg(); toast(f.mine ? 'Minha formação salva.' : 'Formação salva.');
     await saveItem('form', f); lsSave();
-    location.hash = S.cards.length ? '#montar' : '#formacoes'; render();
+    location.hash = f.mine ? '#cartas' : S.cards.length ? '#montar' : '#formacoes'; render();
   }
 }
 
@@ -1069,10 +1174,11 @@ function clearDemo(){ S.demo=false; S.cards=S.cards.filter(c=>!c.demo); S.forms=
 
 /* ======================= eventos ======================= */
 document.addEventListener('click', async e=>{
-  const b = e.target.closest('[data-act],[data-f],[data-mp],[data-ms],[data-ts],[data-cg]'); if (!b) return;
+  const b = e.target.closest('[data-act],[data-f],[data-mp],[data-ms],[data-ts],[data-cg],[data-field]'); if (!b) return;
   if (b.dataset.f){ S.filter = b.dataset.f; return renderCards(); }
   if (b.dataset.mp){ S.metaPos = b.dataset.mp; S.metaStyle = 'all'; return renderMeta(); }
   if (b.dataset.ms){ S.metaStyle = b.dataset.ms; return renderMeta(); }
+  if (b.dataset.field){ if (b.disabled) return; S.field = b.dataset.field; S.result = null; return renderBuild(); }
   if (b.dataset.cg){ cap.grupo = S.lastGrupo = b.dataset.cg; document.querySelectorAll('[data-cg]').forEach(x=>x.setAttribute('aria-pressed', x.dataset.cg===cap.grupo)); return; }
   if (b.dataset.ts){ const mine = TEC.mine.find(x=>x.id===TEC.sel);
     if (mine){ mine.style = b.dataset.ts; TEC.style = null; } else TEC.style = TEC.style===b.dataset.ts && !curCoach() ? null : b.dataset.ts;
@@ -1089,6 +1195,7 @@ document.addEventListener('click', async e=>{
   else if (a==='demo') loadDemo();
   else if (a==='manualcard') reviewCards([{id:'c'+uid(), name:'', ovr:null, pos:'CF', alt:[], style:null, type:'standard', img:null, grupo:S.lastGrupo||'titular', created:Date.now()}], true);
   else if (a==='manualform') reviewForm(manualForm(), true);
+  else if (a==='manualmy'){ const f = myForm() ? JSON.parse(JSON.stringify(myForm())) : {...manualForm(), mine:true, title:'Minha formação'}; reviewForm(f, !myForm()); }
   else if (a==='cleardemo') clearDemo();
   else if (a==='addtec') addTec();
   else if (a==='fixlast'){ const l = S.cards.filter(c=>S.lastAdd?.ids.includes(c.id)).map(c=>({...c})); if (l.length) reviewCards(l, true); }
