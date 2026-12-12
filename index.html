@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monte seu time eFootball</title>
+<meta name="claude:search" content="Montador de time de eFootball: você printa a formação de um jogador top e prints das suas cartas, e a página lê as cartas e monta o seu time no campo copiando a formação, as posições e os estilos de jogo do outro. Visual escuro de app de futebol, com campo verde e cartas de jogadores. Também chamado de squad builder, montador de escalação, formação de eFootball.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1117;--s1:#151821;--s2:#1b1e29;--s3:#232736;--line:#2a2f42;--ink:#eef0f7;--mu:#8a93b5;--fa:#5d6584;--ac:#c6f135;--acd:#5a7a00;--gold:#ffc700;--red:#ff4d4d;--pitch:#123a24;--pitch2:#164a2d}
+:root[data-theme=light]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+h1,h2,h3{font-family:"Barlow Condensed",sans-serif;letter-spacing:.2px;margin:0}
+.hdr{position:sticky;top:0;z-index:20;background:rgba(15,17,23,.92);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.hdr-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:18px;padding:12px 16px}
+.logo{display:flex;align-items:center;gap:10px;font:800 22px/1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.logo b{color:var(--ac)}
+.logo svg{width:30px;height:30px}
+.nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+.nav a{flex:none;padding:9px 14px;border-radius:10px;color:var(--mu);text-decoration:none;font-weight:600}
+.nav a[aria-current=page]{background:var(--s2);color:var(--ink)}
+.nav a[aria-current=page] i{background:var(--ac)}
+.nav i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--fa);margin-right:8px;vertical-align:middle}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--s2);font-weight:700}
+.btn:hover{border-color:#3a4060}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#111}
+.btn.pri:hover{filter:brightness(1.05)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn.ghost{background:transparent}
+.btn svg{width:18px;height:18px}
+.btn:disabled{opacity:.5;cursor:default}
+main{max-width:1240px;margin:0 auto;padding:22px 16px 60px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.ph h1{font-size:38px;line-height:1.05}
+.ph p{margin:6px 0 0;color:var(--mu);max-width:62ch}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:16px}
+.muted{color:var(--mu)}
+.empty{padding:34px 20px;text-align:center;color:var(--mu)}
+.empty h3{color:var(--ink);font-size:24px;margin-bottom:6px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:18px 0}
+.step{padding:16px;border-radius:14px;background:var(--s1);border:1px solid var(--line)}
+.step b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--s3);color:var(--ac);font-family:"Barlow Condensed";font-size:18px;margin-bottom:8px}
+.step p{margin:4px 0 0;color:var(--mu);font-size:14px}
+
+/* builder */
+.build{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media(min-width:980px){.build{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+select{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--s2);font-size:16px;max-width:100%}
+.pitch{position:relative;aspect-ratio:68/88;border-radius:18px;overflow:hidden;border:1px solid #1f5a37;background:
+ repeating-linear-gradient(180deg,var(--pitch) 0 9.09%,var(--pitch2) 9.09% 18.18%)}
+.pitch::before{content:"";position:absolute;inset:4%;border:2px solid rgba(255,255,255,.18);border-radius:4px;pointer-events:none}
+.lines{position:absolute;inset:0;pointer-events:none}
+.slot{position:absolute;transform:translate(-50%,-50%);width:17%;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+.slot .pc{width:100%;max-width:86px}
+.slot .tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.slot .tag.ok{color:var(--ac)}.slot .tag.mid{color:var(--gold)}.slot .tag.bad{color:var(--red)}
+.ghostc{aspect-ratio:3/4;border-radius:10px;border:2px dashed rgba(255,255,255,.25);display:grid;place-items:center;background:rgba(0,0,0,.18);color:rgba(255,255,255,.75);font:700 15px "Barlow Condensed"}
+.ghostc small{display:block;font:600 9px Barlow;color:rgba(255,255,255,.55);padding:0 3px}
+.loadc{aspect-ratio:3/4;border-radius:10px;background:linear-gradient(100deg,#1b1e29 30%,#2b3146 50%,#1b1e29 70%);background-size:300% 100%;animation:sh 1s infinite linear;border:1px solid var(--line)}
+@keyframes sh{to{background-position:-300% 0}}
+.pop{animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.6) rotateY(80deg);opacity:0}to{transform:none;opacity:1}}
+
+/* carta do jogador */
+.pc{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden;color:#fff;background:var(--cb,#2a2f42);border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 16px rgba(0,0,0,.35);font-family:"Barlow Condensed",sans-serif}
+.pc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pc .ov{position:absolute;left:6%;top:4%;font-weight:800;font-size:clamp(14px,2.6vw,24px);line-height:.95;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.pc .ov small{display:block;font-size:.55em;font-weight:700;opacity:.9}
+.pc .nm{position:absolute;left:0;right:0;bottom:0;padding:14% 5% 5%;background:linear-gradient(transparent,rgba(0,0,0,.85));font-weight:700;font-size:clamp(10px,1.5vw,14px);line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc .ini{position:absolute;inset:22% 0 26%;display:grid;place-items:center;font-size:clamp(18px,4vw,36px);font-weight:800;opacity:.35}
+.pc.has-img .ini{display:none}
+.t-epic{--cb:linear-gradient(160deg,#1c3f8f,#0b1a44 60%,#c49a2c)}
+.t-bigtime{--cb:linear-gradient(160deg,#3a2a08,#111 55%,#d9a520)}
+.t-showtime{--cb:linear-gradient(160deg,#7a1fa2,#2a0b3d 60%,#ff2daa)}
+.t-highlight{--cb:linear-gradient(160deg,#0d6e74,#07292c 60%,#3fd0c9)}
+.t-potw{--cb:linear-gradient(160deg,#2f6d12,#0f2507 60%,#c6f135)}
+.t-legend{--cb:linear-gradient(160deg,#6b5310,#1b1608 60%,#ffd75a)}
+.t-standard{--cb:linear-gradient(160deg,#3d4459,#1a1d28)}
+
+.side h2{font-size:24px;margin-bottom:10px}
+.panel{padding:16px}
+.panel+.panel{margin-top:14px}
+.fit{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ring{--p:0;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--ac) calc(var(--p)*1%),var(--s3) 0);display:grid;place-items:center;flex:none}
+.ring span{width:50px;height:50px;border-radius:50%;background:var(--s1);display:grid;place-items:center;font:800 20px "Barlow Condensed"}
+.rows{display:grid;gap:6px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--s2)}
+.row .pos{font:800 15px "Barlow Condensed";color:var(--mu);text-align:center}
+.row .who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .who span{font-size:12px;color:var(--mu)}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700;background:var(--s3);white-space:nowrap}
+.chip.ok{color:var(--ac)}.chip.mid{color:var(--gold)}.chip.bad{color:var(--red)}
+.coach{font-size:14px;line-height:1.6;color:#d6daea;white-space:pre-wrap;min-height:40px}
+.bench{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:8px}
+
+/* grades de cartas */
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.f{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--s1);color:var(--mu);font-weight:700;font-size:13px}
+.f[aria-pressed=true]{background:var(--ac);border-color:var(--ac);color:#111}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.cc{display:flex;flex-direction:column;gap:6px}
+.cc .meta{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--mu)}
+.cc .meta b{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc .act{display:flex;gap:6px}
+.cc .act button{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--s2);font-size:12px;font-weight:700;color:var(--mu)}
+.forms{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.fc{overflow:hidden;display:flex;flex-direction:column}
+.fc .shot{aspect-ratio:16/9;background:var(--s2) center/cover no-repeat}
+.fc .bd{padding:12px 14px;display:grid;gap:6px}
+.fc h3{font-size:22px}
+.fc .act{display:flex;gap:8px;padding:0 14px 14px}
+
+/* modal */
+dialog{border:0;padding:0;background:transparent;max-width:min(980px,96vw);width:100%;color:var(--ink)}
+dialog::backdrop{background:rgba(5,6,10,.75);backdrop-filter:blur(4px)}
+.mod{background:var(--s1);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.mh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.mh h2{font-size:24px}
+.mb{padding:16px;max-height:76vh;overflow:auto}
+.mf{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+.drop{border:2px dashed #3a4060;border-radius:16px;padding:28px 16px;text-align:center;background:var(--s2)}
+.drop.on{border-color:var(--ac);background:#1d2414}
+.drop h3{font-size:26px;margin:6px 0}
+.keys{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center}
+kbd{font:700 13px Barlow;padding:3px 8px;border-radius:6px;background:var(--s3);border:1px solid #3a4060;border-bottom-width:3px}
+.crop{position:relative;user-select:none;touch-action:none;line-height:0;margin:0 auto;width:fit-content;max-width:100%}
+.crop canvas{max-width:100%;max-height:60vh;display:block;border-radius:10px}
+.sel{position:absolute;border:2px solid var(--ac);background:rgba(198,241,53,.12);box-shadow:0 0 0 9999px rgba(0,0,0,.5);pointer-events:none}
+.hint{font-size:13px;color:var(--mu);margin:10px 0 0;text-align:center}
+.review{display:grid;gap:8px}
+.rv{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:center;padding:8px;border-radius:12px;background:var(--s2)}
+.rv .fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px}
+.rv input,.rv select{min-height:36px;width:100%;padding:0 8px;border-radius:8px;border:1px solid var(--line);background:var(--s1);font-size:16px}
+.prog{height:6px;border-radius:6px;background:var(--s3);overflow:hidden;margin:14px 0 6px}
+.prog i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--s3);border:1px solid var(--line);padding:12px 16px;border-radius:12px;font-weight:600;transition:transform .25s;z-index:60;max-width:92vw}
+.toast.on{transform:translateX(-50%);visibility:visible}.toast{visibility:hidden}
+.note{font-size:12px;color:var(--fa);margin-top:10px}
+@media(max-width:600px){.ph h1{font-size:30px}.slot{width:19%}.logo span{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="hdr-in">
+  <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1b1e29"/><path d="M7 9h18v14H7z" fill="none" stroke="#c6f135" stroke-width="2"/><path d="M16 9v14M7 13h3v6H7M25 13h-3v6h3" fill="none" stroke="#c6f135" stroke-width="2"/><circle cx="16" cy="16" r="2.4" fill="#c6f135"/></svg><span>Monte seu <b>time</b></span></div>
+  <nav class="nav" aria-label="Seções">
+    <a href="#montar"><i></i>Montar time</a>
+    <a href="#formacoes"><i></i>Formações de referência</a>
+    <a href="#cartas"><i></i>Minhas cartas</a>
+  </nav>
+  <button class="btn pri" id="printTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>Printar</button>
+</div></header>
+
+<main id="app"></main>
+
+<dialog id="dlg"><div class="mod">
+  <div class="mh"><h2 id="dlgT">Printar</h2><button class="btn sm ghost" id="dlgX" aria-label="Fechar">Fechar</button></div>
+  <div class="mb" id="dlgB"></div>
+  <div class="mf" id="dlgF"></div>
+</div></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* ======================= dados de referência ======================= */
+const POS = {
+  GK:{l:'GO',x:50,y:92,line:0}, CB:{l:'ZG',x:50,y:76,line:1}, LB:{l:'LE',x:14,y:72,line:1}, RB:{l:'LD',x:86,y:72,line:1},
+  DMF:{l:'VOL',x:50,y:62,line:2}, CMF:{l:'MLG',x:50,y:50,line:2}, LMF:{l:'MLE',x:14,y:46,line:2}, RMF:{l:'MLD',x:86,y:46,line:2},
+  AMF:{l:'MAT',x:50,y:36,line:3}, LWF:{l:'PTE',x:16,y:22,line:3}, RWF:{l:'PTD',x:84,y:22,line:3}, SS:{l:'SA',x:50,y:24,line:3}, CF:{l:'CA',x:50,y:12,line:3}
+};
+const POS_KEYS = Object.keys(POS);
+/* posições parecidas (o jogo deixa jogar com perda pequena) */
+const NEAR = {GK:[],CB:['DMF'],LB:['RB','LMF'],RB:['LB','RMF'],DMF:['CMF','CB'],CMF:['DMF','AMF','LMF','RMF'],LMF:['LWF','RMF','LB','CMF'],RMF:['RWF','LMF','RB','CMF'],
+  AMF:['SS','CMF'],LWF:['RWF','LMF','SS'],RWF:['LWF','RMF','SS'],SS:['CF','AMF','LWF','RWF'],CF:['SS']};
+const STYLES = {
+  'Goal Poacher':'Artilheiro','Dummy Runner':'Pivô de corrida','Fox in the Box':'Raposa da área','Prolific Winger':'Ponta prolífico','Roaming Flank':'Ponta errante',
+  'Cross Specialist':'Especialista em cruzamentos','Deep-Lying Forward':'Atacante recuado','Target Man':'Homem-alvo','Creative Playmaker':'Armador criativo',
+  'Classic No. 10':'Camisa 10 clássico','Hole Player':'Infiltrador','Box-to-Box':'Box-to-box','Orchestrator':'Maestro','Anchor Man':'Volante fixo','The Destroyer':'Destruidor',
+  'Build Up':'Construtor','Extra Frontman':'Zagueiro atacante','Offensive Full-back':'Lateral ofensivo','Defensive Full-back':'Lateral defensivo','Full-back Finisher':'Lateral finalizador',
+  'Offensive Goalkeeper':'Goleiro ofensivo','Defensive Goalkeeper':'Goleiro defensivo'
+};
+const STYLE_KEYS = Object.keys(STYLES);
+const FAMILY = [['Goal Poacher','Fox in the Box','Dummy Runner'],['Target Man','Deep-Lying Forward'],['Prolific Winger','Roaming Flank','Cross Specialist'],
+  ['Creative Playmaker','Classic No. 10','Hole Player'],['Box-to-Box','Orchestrator','Hole Player'],['Anchor Man','The Destroyer'],['Build Up','Extra Frontman','The Destroyer'],
+  ['Offensive Full-back','Full-back Finisher','Defensive Full-back'],['Offensive Goalkeeper','Defensive Goalkeeper']];
+const TYPES = {epic:'Épico',bigtime:'Big Time',showtime:'Show Time',highlight:'Destaque',potw:'POTW',legend:'Lenda',standard:'Padrão'};
+
+/* ======================= estado ======================= */
+const FULL = 'https://claude.ai/artifact/CzQPNnNR9xv5Ddb4Bnm5En';
+const S = {cards:[], forms:[], demo:false, selForm:null, result:null, filter:'all', db:null, uid:null, sample:null};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+const toast = m => { const t=$('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('on'),2600); };
+const posL = p => POS[p]?.l || p || '?';
+const styleL = s => STYLES[s] || s || 'Sem estilo';
+const initials = n => String(n||'?').split(/\s+/).filter(Boolean).map(w=>w[0]).slice(-2).join('').toUpperCase();
+
+/* ======================= armazenamento ======================= */
+const LS = 'efb_v1';
+function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS)) || {cards:[],forms:[]}; }catch(e){ return {cards:[],forms:[]}; } }
+function lsSave(){ try{ localStorage.setItem(LS, JSON.stringify({cards:S.cards.filter(c=>!c.demo),forms:S.forms.filter(f=>!f.demo)})); }catch(e){} }
+const colCards = () => S.db.collection('data/users/'+S.uid);
+const colForms = () => S.db.collection('data/users/'+S.uid+'/lists/forms');
+async function saveItem(kind, item){
+  if (item.demo) return;
+  if (S.db && S.uid){
+    try{ await (kind==='card'?colCards():colForms()).doc(item.id).set(item); return; }catch(e){ toast('Não deu para salvar na nuvem; ficou salvo neste navegador.'); }
+  }
+  lsSave();
+}
+async function delItem(kind, id){
+  if (S.db && S.uid){ try{ await (kind==='card'?colCards():colForms()).doc(id).delete(); }catch(e){} }
+  lsSave();
+}
+async function initStore(){
+  const local = lsLoad(); S.cards = local.cards; S.forms = local.forms; render();
+  try{
+    const [db, user, sample] = await Promise.all([claude.use('db'), claude.use('user'), claude.use('sample')]);
+    S.sample = sample;
+    if (db && user){
+      S.db = db; S.uid = await user.id();
+      const timer = setTimeout(()=>toast('A nuvem está demorando; mostrando o que está neste navegador.'), 10000);
+      const [cs, fs] = await Promise.all([colCards().get(), colForms().get()]);
+      clearTimeout(timer);
+      const cards = cs.docs.map(d=>({...d.data()})), forms = fs.docs.map(d=>({...d.data()}));
+      /* sobe para a nuvem o que só existia neste navegador */
+      for (const c of S.cards) if (!cards.find(x=>x.id===c.id)){ cards.push(c); colCards().doc(c.id).set(c).catch(()=>{}); }
+      for (const f of S.forms) if (!forms.find(x=>x.id===f.id)){ forms.push(f); colForms().doc(f.id).set(f).catch(()=>{}); }
+      S.cards = cards; S.forms = forms; lsSave(); render();
+    }
+  }catch(e){ /* segue só com o navegador */ }
+}
+
+/* ======================= carta ======================= */
+function cardHTML(c, extra=''){
+  const t = TYPES[c.type] ? c.type : 'standard';
+  return `<div class="pc t-${t}${c.img?' has-img':''} ${extra}" title="${esc(c.name)} · ${esc(posL(c.pos))} · ${esc(styleL(c.style))}">
+    ${c.img?`<img src="${esc(c.img)}" alt="">`:''}<div class="ini">${esc(initials(c.name))}</div>
+    ${c.img?'':`<div class="ov">${esc(c.ovr||'')}<small>${esc(posL(c.pos))}</small></div>`}
+    <div class="nm">${esc(c.name)}</div></div>`;
+}
+
+/* ======================= montagem (atribuição ótima) ======================= */
+function famOf(s){ return FAMILY.filter(f=>f.includes(s)); }
+function fit(card, slot){
+  let pos = 0, posK = 'bad';
+  const cp = [card.pos, ...(card.alt||[])];
+  if (card.pos === slot.pos){ pos = 100; posK='ok'; }
+  else if ((card.alt||[]).includes(slot.pos)){ pos = 88; posK='ok'; }
+  else if (cp.some(p => (NEAR[p]||[]).includes(slot.pos))){ pos = 62; posK='mid'; }
+  else if (slot.pos!=='GK' && card.pos!=='GK' && POS[card.pos] && Math.abs(POS[card.pos].line-POS[slot.pos].line)<=1){ pos = 25; }
+  else pos = -400;
+  if ((slot.pos==='GK') !== (card.pos==='GK')) pos = -1000;
+  let st = 0, stK = 'bad';
+  if (slot.style && card.style === slot.style){ st = 45; stK='ok'; }
+  else if (slot.style && famOf(slot.style).some(f=>f.includes(card.style))){ st = 22; stK='mid'; }
+  else if (!slot.style){ stK='mid'; }
+  const ovr = (Number(card.ovr)||70) - 70;
+  return {score: pos + st + ovr*1.6, posK, stK};
+}
+/* algoritmo húngaro (maximiza a soma dos encaixes) */
+function hungarian(cost){ // cost[n][m], n<=m, minimiza
+  const n = cost.length, m = cost[0].length, INF = 1e18;
+  const u = Array(n+1).fill(0), v = Array(m+1).fill(0), p = Array(m+1).fill(0), way = Array(m+1).fill(0);
+  for (let i=1;i<=n;i++){
+    p[0]=i; let j0=0; const minv=Array(m+1).fill(INF), used=Array(m+1).fill(false);
+    do{
+      used[j0]=true; const i0=p[j0]; let d=INF, j1=0;
+      for (let j=1;j<=m;j++) if(!used[j]){ const cur=cost[i0-1][j-1]-u[i0]-v[j]; if(cur<minv[j]){minv[j]=cur;way[j]=j0;} if(minv[j]<d){d=minv[j];j1=j;} }
+      for (let j=0;j<=m;j++){ if(used[j]){u[p[j]]+=d;v[j]-=d;} else minv[j]-=d; }
+      j0=j1;
+    }while(p[j0]!==0);
+    do{ const j1=way[j0]; p[j0]=p[j1]; j0=j1; }while(j0);
+  }
+  const res = Array(n).fill(-1); for (let j=1;j<=m;j++) if (p[j]) res[p[j]-1]=j-1; return res;
+}
+function assign(form, cards){
+  const slots = form.slots;
+  if (!cards.length) return {picks:slots.map(s=>({slot:s,card:null})), bench:[]};
+  const pool = cards.slice();
+  while (pool.length < slots.length) pool.push(null);
+  const cost = slots.map(s => pool.map(c => c ? -fit(c,s).score : 5000));
+  const a = hungarian(cost);
+  const picks = slots.map((s,i)=>{ const c = pool[a[i]]; return c ? {slot:s, card:c, ...fit(c,s)} : {slot:s, card:null}; });
+  const used = new Set(picks.map(p=>p.card&&p.card.id));
+  const bench = cards.filter(c=>!used.has(c.id)).sort((x,y)=>(y.ovr||0)-(x.ovr||0)).slice(0,7);
+  return {picks, bench};
+}
+
+/* ======================= telas ======================= */
+const ICON_PRINT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>';
+function view(){ const h = location.hash.slice(1); return ['montar','formacoes','cartas'].includes(h) ? h : 'montar'; }
+function render(){
+  const v = view();
+  document.querySelectorAll('.nav a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href')==='#'+v ? 'page' : 'false'));
+  ({montar:renderBuild, formacoes:renderForms, cartas:renderCards})[v]();
+}
+const demoNote = () => S.demo ? `<p class="note">Você está vendo um exemplo com cartas e formação de mentira. <button class="btn sm ghost" data-act="cleardemo">Tirar exemplo</button></p>` : '';
+
+function renderBuild(){
+  const forms = S.forms;
+  if (!S.selForm || !forms.find(f=>f.id===S.selForm)) S.selForm = forms[0]?.id || null;
+  const f = forms.find(x=>x.id===S.selForm);
+  if (!forms.length || !S.cards.length){
+    $('app').innerHTML = `<div class="ph"><div><h1>Monte seu melhor time</h1><p>Copie a formação de um jogador top usando as suas cartas, respeitando as posições e os estilos de jogo que ele usa.</p></div></div>
+      <div class="steps">
+        <div class="step"><b>1</b><h3>Printe uma formação top</h3><p>Abra a escalação de um jogador forte e printe o campo com os jogadores.</p></div>
+        <div class="step"><b>2</b><h3>Printe as suas cartas</h3><p>Printe a lista de jogadores do seu elenco. Pode mandar vários prints.</p></div>
+        <div class="step"><b>3</b><h3>Monte</h3><p>A página monta o seu time no mesmo esquema, carta por carta, ao vivo.</p></div>
+      </div>
+      <div class="card empty"><h3>${!forms.length && !S.cards.length ? 'Comece printando' : !forms.length ? 'Falta uma formação de referência' : 'Faltam as suas cartas'}</h3>
+        <p>${forms.length ? `${forms.length} formação salva.` : 'Nenhuma formação salva.'} ${S.cards.length ? `${S.cards.length} cartas salvas.` : 'Nenhuma carta salva.'}</p>
+        <div class="bar" style="justify-content:center;margin-top:14px">
+          ${!forms.length?`<button class="btn pri" data-act="print" data-kind="form">${ICON_PRINT}Printar formação</button>`:''}
+          ${!S.cards.length?`<button class="btn ${forms.length?'pri':''}" data-act="print" data-kind="cards">${ICON_PRINT}Printar minhas cartas</button>`:''}
+          ${!S.demo?`<button class="btn ghost" data-act="demo">Ver um exemplo</button>`:''}
+        </div></div>`;
+    return;
+  }
+  const r = S.result && S.result.formId===f.id ? S.result : null;
+  $('app').innerHTML = `<div class="ph"><div><h1>Montar time</h1><p>Escolha a formação de referência e aperte Montar. Cada posição recebe a sua carta que mais combina com a posição e o estilo de jogo do original.</p></div></div>
+    <div class="bar">
+      <select id="formSel" aria-label="Formação de referência">${forms.map(x=>`<option value="${esc(x.id)}"${x.id===f.id?' selected':''}>${esc(x.title||'Formação')} · ${esc(x.formation||'')}</option>`).join('')}</select>
+      <button class="btn pri" data-act="build">${r?'Refazer ao vivo':'Montar meu time'}</button>
+      <button class="btn" data-act="print" data-kind="cards">${ICON_PRINT}Adicionar cartas</button>
+    </div>
+    <div class="build">
+      <div><div class="pitch" id="pitch">${pitchHTML(f, r)}</div>
+        <p class="note">Formação ${esc(f.formation||'')} ${f.teamStyle?`· estilo do time: ${esc(f.teamStyle)}`:''} · referência: ${esc(f.title||'')}</p></div>
+      <aside class="side" id="side">${sideHTML(f, r)}</aside>
+    </div>${demoNote()}`;
+}
+function pitchHTML(f, r){
+  return f.slots.map((s,i)=>{
+    const pk = r && r.picks[i];
+    const x = Math.min(92,Math.max(8,s.x ?? POS[s.pos]?.x ?? 50)), y = Math.min(93,Math.max(7,s.y ?? POS[s.pos]?.y ?? 50));
+    const inner = pk && pk.card ? cardHTML(pk.card)
+      : `<div class="ghostc pc-ghost">${esc(posL(s.pos))}<small>${esc(s.player||'')}</small></div>`;
+    const tag = pk && pk.card ? `<span class="tag ${pk.stK}">${esc(styleL(pk.card.style))}</span>` : `<span class="tag">${esc(styleL(s.style))}</span>`;
+    return `<div class="slot" id="slot${i}" style="left:${x}%;top:${y}%"><div class="pc-wrap" style="width:100%;max-width:86px">${inner}</div>${tag}</div>`;
+  }).join('');
+}
+function sideHTML(f, r){
+  if (!r) return `<div class="card panel"><h2>Como vai ser montado</h2><div class="rows">${f.slots.map(s=>`<div class="row"><span class="pos">${esc(posL(s.pos))}</span><div class="who"><b>${esc(s.player||'Jogador')}</b><span>${esc(styleL(s.style))}</span></div><span class="chip">referência</span></div>`).join('')}</div>
+    <p class="note">Você tem ${S.cards.length} cartas salvas.</p></div>`;
+  const ok = r.picks.filter(p=>p.card && p.posK==='ok' && p.stK==='ok').length;
+  const pct = Math.round(r.picks.reduce((a,p)=>a+(p.card?(p.posK==='ok'?60:p.posK==='mid'?35:10)+(p.stK==='ok'?40:p.stK==='mid'?20:0):0),0)/r.picks.length);
+  const miss = r.picks.filter(p=>!p.card || p.posK==='bad' || p.stK==='bad');
+  return `<div class="card panel"><div class="fit"><div class="ring" style="--p:${pct}"><span>${pct}%</span></div>
+      <div><h2 style="margin:0">Parecido com a referência</h2><div class="muted">${ok} de ${r.picks.length} posições com a mesma posição e o mesmo estilo</div></div></div>
+      <div class="rows">${r.picks.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span>
+        <div class="who"><b>${p.card?esc(p.card.name):'Sem carta'}</b><span>${p.card?`${esc(p.card.ovr||'')} · ${esc(posL(p.card.pos))} · ${esc(styleL(p.card.style))}`:'Você não tem carta para essa posição'}</span></div>
+        <span class="chip ${p.card?(p.stK==='ok'&&p.posK==='ok'?'ok':p.posK==='bad'||p.stK==='bad'?'bad':'mid'):'bad'}">${!p.card?'falta':p.stK==='ok'&&p.posK==='ok'?'igual':p.posK!=='ok'?'adaptado':p.stK==='mid'?'estilo parecido':'outro estilo'}</span></div>`).join('')}</div></div>
+    ${r.bench.length?`<div class="card panel"><h2>Reservas</h2><div class="bench">${r.bench.map(c=>cardHTML(c)).join('')}</div></div>`:''}
+    ${miss.length?`<div class="card panel"><h2>Para ficar igual</h2><div class="rows">${miss.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span><div class="who"><b>Procure: ${esc(styleL(p.slot.style))}</b><span>na posição ${esc(posL(p.slot.pos))}${p.slot.player?`, como ${esc(p.slot.player)}`:''}</span></div><span class="chip bad">falta</span></div>`).join('')}</div></div>`:''}
+    <div class="card panel"><h2>Análise do técnico</h2><div class="coach" id="coach">${esc(r.coach||'')}</div></div>`;
+}
+
+async function build(){
+  const f = S.forms.find(x=>x.id===S.selForm); if (!f) return;
+  const res = assign(f, S.cards);
+  S.result = {formId:f.id, picks:res.picks, bench:res.bench, coach:''};
+  const order = f.slots.map((s,i)=>i).sort((a,b)=>(POS[f.slots[a].pos]?.line??0)-(POS[f.slots[b].pos]?.line??0));
+  const shown = {formId:f.id, picks:f.slots.map(s=>({slot:s,card:null})), bench:[], coach:''};
+  S.result = shown; renderBuild();
+  const btn = document.querySelector('[data-act=build]'); if (btn) btn.disabled = true;
+  $('side').innerHTML = `<div class="card panel"><h2>Montando ao vivo…</h2><div class="prog"><i id="bp"></i></div><div class="muted" id="bt">Lendo as suas ${S.cards.length} cartas</div></div>`;
+  for (const i of order) $('slot'+i).querySelector('.pc-wrap').innerHTML = '<div class="loadc"></div>';
+  let k = 0;
+  for (const i of order){
+    await new Promise(r=>setTimeout(r, 260));
+    const p = res.picks[i]; shown.picks[i] = p; k++;
+    const el = $('slot'+i);
+    el.querySelector('.pc-wrap').innerHTML = p.card ? cardHTML(p.card,'pop') : `<div class="ghostc pop">${esc(posL(p.slot.pos))}<small>sem carta</small></div>`;
+    el.querySelector('.tag').className = 'tag ' + (p.card ? p.stK : 'bad');
+    el.querySelector('.tag').textContent = p.card ? styleL(p.card.style) : 'falta';
+    const bp=$('bp'), bt=$('bt'); if (bp) bp.style.width = (k/order.length*100)+'%';
+    if (bt) bt.textContent = p.card ? `${posL(p.slot.pos)}: ${p.card.name}` : `${posL(p.slot.pos)}: sem carta`;
+  }
+  S.result = {formId:f.id, picks:res.picks, bench:res.bench, coach:''};
+  $('side').innerHTML = sideHTML(f, S.result);
+  if (btn) { btn.disabled = false; btn.textContent = 'Refazer ao vivo'; }
+  coach(f, S.result);
+}
+async function coach(f, r){
+  const el = $('coach'); if (!el) return;
+  if (!S.sample){ el.textContent = 'A análise escrita aparece quando a página consegue falar com o Claude.'; return; }
+  el.textContent = 'Pensando…';
+  const data = {formacao:f.formation, estiloDoTime:f.teamStyle, referencia:f.title,
+    escalacao:r.picks.map(p=>({posicao:p.slot.pos, estiloOriginal:p.slot.style, jogadorOriginal:p.slot.player, minhaCarta:p.card?{nome:p.card.name, geral:p.card.ovr, posicao:p.card.pos, estilo:p.card.style}:null})),
+    reservas:r.bench.map(c=>({nome:c.name, geral:c.ovr, posicao:c.pos, estilo:c.style}))};
+  try{
+    const out = await S.sample(`Você é um técnico especialista em eFootball. Um jogador copiou a formação de um jogador top usando as próprias cartas. Escreva em português do Brasil, curto e direto (no máximo 8 linhas, sem markdown, sem títulos): 1) se o time ficou parecido com o original; 2) as 2 ou 3 trocas ou ajustes que mais ajudariam usando as reservas; 3) que tipo de carta ele deveria buscar para as posições que ficaram diferentes. Não invente cartas que ele não tem como se tivesse.\n\nDados:\n${JSON.stringify(data)}`,
+      {onText:({text})=>{ const e=$('coach'); if(e) e.textContent = text; }, modelTier:'default'});
+    if ($('coach')) $('coach').textContent = out.text;
+    S.result.coach = out.text;
+  }catch(e){ if ($('coach')) $('coach').textContent = e.code==='rate_limited' ? 'Muitos pedidos agora; tente de novo em um minuto.' : 'Não deu para gerar a análise agora.'; }
+}
+
+function renderForms(){
+  $('app').innerHTML = `<div class="ph"><div><h1>Formações de referência</h1><p>Prints das escalações dos melhores jogadores. A página lê o esquema, a posição e o estilo de jogo de cada jogador.</p></div>
+      <div class="bar" style="margin:0"><button class="btn" data-act="manualform">Montar à mão</button><button class="btn pri" data-act="print" data-kind="form">${ICON_PRINT}Printar formação</button></div></div>
+    ${S.forms.length ? `<div class="forms">${S.forms.map(f=>`<article class="card fc">
+        <div class="shot" style="${f.shot?`background-image:url('${esc(f.shot)}')`:''}"></div>
+        <div class="bd"><h3>${esc(f.title||'Formação')}</h3><div class="muted">${esc(f.formation||'')}${f.teamStyle?' · '+esc(f.teamStyle):''} · ${f.slots.length} jogadores</div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap">${f.slots.map(s=>`<span class="chip" title="${esc(styleL(s.style))}">${esc(posL(s.pos))}</span>`).join('')}</div></div>
+        <div class="act"><button class="btn sm pri" data-act="useform" data-id="${esc(f.id)}">Montar com esta</button><button class="btn sm" data-act="editform" data-id="${esc(f.id)}">Ver e corrigir</button><button class="btn sm ghost" data-act="delform" data-id="${esc(f.id)}">Apagar</button></div>
+      </article>`).join('')}</div>`
+      : `<div class="card empty"><h3>Nenhuma formação ainda</h3><p>Aperte Printar e selecione o campo com a escalação de um jogador top.</p></div>`}${demoNote()}`;
+}
+
+function renderCards(){
+  const counts = {}; S.cards.forEach(c=>{ counts[c.pos]=(counts[c.pos]||0)+1; });
+  const list = S.cards.filter(c=>S.filter==='all'||c.pos===S.filter).sort((a,b)=>(b.ovr||0)-(a.ovr||0));
+  $('app').innerHTML = `<div class="ph"><div><h1>Minhas cartas</h1><p>${S.cards.length} cartas salvas. Printe a lista do seu elenco que a página lê nome, geral, posição, estilo de jogo e tipo de carta.</p></div>
+      <div class="bar" style="margin:0"><button class="btn" data-act="manualcard">Adicionar à mão</button><button class="btn pri" data-act="print" data-kind="cards">${ICON_PRINT}Printar cartas</button></div></div>
+    ${S.cards.length ? `<div class="filters" role="group" aria-label="Filtrar por posição"><button class="f" data-f="all" aria-pressed="${S.filter==='all'}">Todas ${S.cards.length}</button>${POS_KEYS.filter(p=>counts[p]).map(p=>`<button class="f" data-f="${p}" aria-pressed="${S.filter===p}">${posL(p)} ${counts[p]}</button>`).join('')}</div>
+      <div class="grid">${list.map(c=>`<div class="cc">${cardHTML(c)}<div class="meta"><b>${esc(c.ovr||'')} ${esc(posL(c.pos))}</b><span>${esc(TYPES[c.type]||'')}</span></div><div class="meta"><span>${esc(styleL(c.style))}</span></div>
+        <div class="act"><button data-act="editcard" data-id="${esc(c.id)}">Corrigir</button><button data-act="delcard" data-id="${esc(c.id)}">Apagar</button></div></div>`).join('')}</div>`
+      : `<div class="card empty"><h3>Nenhuma carta ainda</h3><p>Aperte Printar e selecione a lista de jogadores do seu elenco.</p></div>`}${demoNote()}`;
+}
+
+/* ======================= printar ======================= */
+let cap = null; // {kind, canvas, sel}
+function openDlg(title, body, foot){ $('dlgT').textContent = title; $('dlgB').innerHTML = body; $('dlgF').innerHTML = foot; if (!$('dlg').open) $('dlg').showModal(); }
+function closeDlg(){ $('dlg').close(); cap = null; }
+function startPrint(kind){
+  cap = {kind};
+  const what = kind==='form' ? 'o campo com a formação do jogador top' : 'a lista ou as cartas dos seus jogadores';
+  openDlg(kind==='form'?'Printar formação de referência':'Printar minhas cartas', `
+    <div class="drop" id="drop">
+      <h3>Selecione ${what}</h3>
+      <p class="keys">No PC: aperte <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, arraste sobre a área e depois aperte <kbd>Ctrl</kbd>+<kbd>V</kbd> aqui.</p>
+      <p class="muted" style="margin:10px 0 16px">No celular: tire o print no jogo e escolha a imagem. Você também pode arrastar a imagem para cá.</p>
+      <div class="bar" style="justify-content:center;margin:0">
+        <button class="btn pri" id="capScreen">${ICON_PRINT}Capturar a tela</button>
+        <label class="btn" style="cursor:pointer">Escolher imagem<input type="file" id="file" accept="image/*" multiple hidden></label>
+      </div>
+    </div>`, `<button class="btn ghost" data-act="close">Cancelar</button>`);
+  const d = $('drop');
+  d.addEventListener('dragover', e=>{ e.preventDefault(); d.classList.add('on'); });
+  d.addEventListener('dragleave', ()=>d.classList.remove('on'));
+  d.addEventListener('drop', e=>{ e.preventDefault(); d.classList.remove('on'); gotFiles([...e.dataTransfer.files]); });
+  $('file').addEventListener('change', e=>gotFiles([...e.target.files]));
+  $('capScreen').addEventListener('click', screenCap);
+}
+async function screenCap(){
+  try{
+    const st = await navigator.mediaDevices.getDisplayMedia({video:true});
+    const v = document.createElement('video'); v.srcObject = st; await v.play();
+    await new Promise(r=>setTimeout(r,350));
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v,0,0);
+    st.getTracks().forEach(t=>t.stop());
+    showCrop([c]);
+  }catch(e){
+    toast('Aqui o navegador não deixa capturar a tela direto. Use Win+Shift+S e cole com Ctrl+V.');
+    $('drop')?.classList.add('on'); setTimeout(()=>$('drop')?.classList.remove('on'), 1200);
+  }
+}
+document.addEventListener('paste', e=>{
+  if (!cap || cap.canvases) return;
+  const files = [...(e.clipboardData?.items||[])].filter(i=>i.type.startsWith('image/')).map(i=>i.getAsFile());
+  if (files.length){ e.preventDefault(); gotFiles(files); }
+});
+async function fileToCanvas(f){
+  const url = URL.createObjectURL(f);
+  try{
+    const img = await new Promise((ok,bad)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=bad; i.src=url; });
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img,0,0); return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function gotFiles(files){
+  files = files.filter(f=>f && f.type.startsWith('image/'));
+  if (!files.length) return toast('Isso não é uma imagem.');
+  const canvases = []; for (const f of files) canvases.push(await fileToCanvas(f));
+  showCrop(canvases);
+}
+/* recorte: arraste para escolher só a parte que interessa */
+function showCrop(canvases){
+  cap.canvases = canvases; cap.idx = 0; cap.sels = canvases.map(()=>null);
+  drawCrop();
+}
+function drawCrop(){
+  const c = cap.canvases[cap.idx], n = cap.canvases.length;
+  openDlg(cap.kind==='form'?'Ajuste o print da formação':'Ajuste o print das cartas', `
+    <div class="crop" id="crop"></div>
+    <p class="hint">Arraste para selecionar só a parte que importa. Sem seleção, a imagem inteira é usada.${n>1?` Imagem ${cap.idx+1} de ${n}.`:''}</p>`,
+    `<button class="btn ghost" data-act="close">Cancelar</button>
+     ${n>1&&cap.idx>0?'<button class="btn" data-act="cprev">Anterior</button>':''}
+     ${n>1&&cap.idx<n-1?'<button class="btn" data-act="cnext">Próxima imagem</button>':''}
+     <button class="btn" data-act="cclear">Usar imagem inteira</button>
+     <button class="btn pri" data-act="read">${cap.kind==='form'?'Ler formação':'Ler cartas'}${n>1?` (${n} imagens)`:''}</button>`);
+  const box = $('crop'); c.style.cursor = 'crosshair'; box.appendChild(c);
+  const sel = document.createElement('div'); sel.className = 'sel'; sel.hidden = true; box.appendChild(sel);
+  const show = s => { if(!s){ sel.hidden=true; return; } const k = c.clientWidth / c.width; sel.hidden=false;
+    Object.assign(sel.style,{left:s.x*k+'px',top:s.y*k+'px',width:s.w*k+'px',height:s.h*k+'px'}); };
+  requestAnimationFrame(()=>show(cap.sels[cap.idx]));
+  let st = null;
+  const pt = e => { const r = c.getBoundingClientRect(), k = c.width / r.width; return {x:Math.max(0,Math.min(c.width,(e.clientX-r.left)*k)), y:Math.max(0,Math.min(c.height,(e.clientY-r.top)*k))}; };
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); st = pt(e); };
+  c.onpointermove = e => { if (!st) return; const p = pt(e); const s = {x:Math.min(st.x,p.x), y:Math.min(st.y,p.y), w:Math.abs(p.x-st.x), h:Math.abs(p.y-st.y)}; cap.sels[cap.idx] = s.w>12&&s.h>12 ? s : null; show(cap.sels[cap.idx]); };
+  c.onpointerup = () => { st = null; };
+}
+function cropped(i, maxSide=1800){
+  const c = cap.canvases[i], s = cap.sels[i] || {x:0,y:0,w:c.width,h:c.height};
+  const k = Math.min(1, maxSide/Math.max(s.w,s.h));
+  const o = document.createElement('canvas'); o.width = Math.round(s.w*k); o.height = Math.round(s.h*k);
+  o.getContext('2d').drawImage(c, s.x, s.y, s.w, s.h, 0, 0, o.width, o.height); return o;
+}
+const toBlob = (c, q=.9) => new Promise(r=>c.toBlob(r,'image/jpeg',q));
+function thumb(src, box, w=200, q=.72){
+  const o = document.createElement('canvas');
+  const [x0,y0,x1,y1] = box ? box.map(Number) : [0,0,1,1];
+  if (!(x1>x0 && y1>y0) || x0<0 || y0<0 || x1>1.01 || y1>1.01) return null;
+  const sx = x0*src.width, sy = y0*src.height, sw = (x1-x0)*src.width, sh = (y1-y0)*src.height;
+  o.width = w; o.height = Math.round(w*sh/sw);
+  o.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, o.width, o.height);
+  return o.toDataURL('image/webp', q);
+}
+
+/* ======================= leitura com o Claude ======================= */
+const CARD_RULES = `Posições (use só estas chaves): ${POS_KEYS.join(', ')} (GO/GK=GK, ZG/ZC/DC/CB=CB, LE/DE=LB, LD/DD=RB, VOL/MDf/DMF=DMF, MLG/MC/CMF=CMF, MLE/ME=LMF, MLD/MD=RMF, MAT/MO/AMF=AMF, PTE/PE/AE=LWF, PTD/PD/AD=RWF, SA/SS=SS, CA/AC/CF=CF).
+Estilos de jogo (use só estes nomes em inglês, traduza do que estiver escrito no print): ${STYLE_KEYS.join(', ')}. Se não der para ver, use null.
+Tipos de carta (chaves): epic, bigtime, showtime, highlight, potw, legend, standard. Deduza pela arte/borda da carta; se não souber, standard.`;
+async function readImages(){
+  if (!S.sample){
+    openDlg('Ler prints só na versão do Claude', `<p>Quem lê os prints é o Claude, e ele só funciona na versão do site aberta pelo Claude:</p>
+      <p><a href="${FULL}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:700">${FULL}</a></p>
+      <p class="muted">Aqui você pode cadastrar à mão.</p>`,
+      `<button class="btn ghost" data-act="close">Fechar</button><button class="btn pri" data-act="${cap.kind==='form'?'manualform':'manualcard'}">Cadastrar à mão</button>`);
+    return;
+  }
+  const kind = cap.kind, n = cap.canvases.length;
+  const crops = cap.canvases.map((_,i)=>cropped(i));
+  openDlg(kind==='form'?'Lendo a formação…':'Lendo as cartas…', `<div class="prog"><i id="rp" style="width:8%"></i></div><p class="muted" id="rt">Mandando ${n>1?n+' imagens':'o print'} para o Claude ler.</p>`, `<button class="btn ghost" data-act="close">Cancelar</button>`);
+  try{
+    if (kind==='form'){
+      const out = await S.sample.json(`Você lê prints do jogo eFootball. Este print mostra a escalação (formação) de um time. Devolva SÓ um JSON:
+{"title": "nome do time/técnico/jogador dono se aparecer, senão 'Formação top'", "formation": "ex. 4-2-1-3", "teamStyle": "estilo de jogo do time se aparecer (ex. Contra-ataque rápido, Posse de bola, Contra-ataque, Bola longa, Pelas pontas) ou null",
+ "slots": [ {"pos":"chave da posição", "style":"estilo de jogo do jogador nessa posição ou null", "player":"nome do jogador", "ovr": número ou null, "x": 0-100 da esquerda para a direita do campo, "y": 0-100 de cima (ataque) para baixo (goleiro)} ]}
+Sempre 11 slots se der para ver 11 jogadores. Se o campo estiver deitado, converta para o ataque em cima. ${CARD_RULES}`,
+        {images:[await toBlob(crops[0])], modelTier:'complex', onText:()=>{ const p=$('rp'); if(p) p.style.width = Math.min(90, parseFloat(p.style.width)+3)+'%'; }});
+      if (!out || !Array.isArray(out.slots) || !out.slots.length) throw new Error('vazio');
+      const shot = crops[0]; const sm = document.createElement('canvas'); const k = Math.min(1, 520/shot.width); sm.width=shot.width*k; sm.height=shot.height*k; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
+      const form = {id:'f'+uid(), title:String(out.title||'Formação top').slice(0,60), formation:String(out.formation||'').slice(0,12), teamStyle:out.teamStyle?String(out.teamStyle).slice(0,40):null,
+        slots: out.slots.slice(0,11).map(s=>({pos:POS[s.pos]?s.pos:'CMF', style:STYLES[s.style]?s.style:null, player:s.player?String(s.player).slice(0,40):'', ovr:Number(s.ovr)||null, x:clamp(s.x), y:clamp(s.y)})),
+        shot: sm.toDataURL('image/jpeg',.62), created: Date.now()};
+      reviewForm(form, true);
+    } else {
+      let all = [];
+      for (let i=0;i<n;i++){
+        $('rt').textContent = `Lendo a imagem ${i+1} de ${n}…`;
+        const out = await S.sample.json(`Você lê prints do jogo eFootball. Este print mostra cartas de jogadores do elenco de alguém. Liste TODAS as cartas visíveis. Devolva SÓ um JSON:
+{"cards":[{"name":"nome do jogador como está na carta","ovr": número geral, "pos":"chave da posição principal", "alt":["outras posições que a carta mostra, se aparecerem"], "style":"estilo de jogo ou null", "type":"tipo de carta", "box":[x0,y0,x1,y1] caixa da carta no print, valores de 0 a 1 (fração da largura e da altura)}]}
+${CARD_RULES}`,
+          {images:[await toBlob(crops[i])], modelTier:'complex'});
+        const cards = (out && Array.isArray(out.cards)) ? out.cards : [];
+        all = all.concat(cards.map(c=>({id:'c'+uid(), name:String(c.name||'?').slice(0,40), ovr:Number(c.ovr)||null, pos:POS[c.pos]?c.pos:'CMF',
+          alt:(Array.isArray(c.alt)?c.alt:[]).filter(p=>POS[p]&&p!==c.pos).slice(0,4), style:STYLES[c.style]?c.style:null, type:TYPES[c.type]?c.type:'standard',
+          img: thumb(crops[i], c.box, 150), created: Date.now()})));
+        const p=$('rp'); if (p) p.style.width = ((i+1)/n*100)+'%';
+      }
+      if (!all.length) throw new Error('vazio');
+      reviewCards(all);
+    }
+  }catch(e){
+    const msg = e && e.code==='not_granted' ? 'A página precisa da sua permissão para usar o Claude.' : e && e.code==='rate_limited' ? 'Muitos pedidos agora. Espere um minuto e tente de novo.' : 'Não consegui ler esse print. Tente recortar mais perto das cartas ou do campo.';
+    openDlg('Não deu certo', `<p>${esc(msg)}</p>`, `<button class="btn ghost" data-act="close">Fechar</button><button class="btn pri" data-act="print" data-kind="${kind}">Tentar de novo</button>`);
+  }
+}
+const clamp = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null; };
+
+/* revisar antes de salvar */
+const posOpts = v => POS_KEYS.map(p=>`<option value="${p}"${p===v?' selected':''}>${posL(p)}</option>`).join('');
+const styleOpts = v => `<option value="">Sem estilo</option>`+STYLE_KEYS.map(s=>`<option value="${esc(s)}"${s===v?' selected':''}>${esc(STYLES[s])}</option>`).join('');
+const typeOpts = v => Object.entries(TYPES).map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('');
+let pending = null;
+function reviewCards(list, editing=false){
+  pending = {kind:'cards', list, editing};
+  openDlg(editing?'Corrigir carta':`Encontrei ${list.length} cartas`, `<p class="muted" style="margin-top:0">Confira se está igual ao print e corrija o que precisar.</p><div class="review">${list.map((c,i)=>`
+    <div class="rv" data-i="${i}"><div style="width:56px">${cardHTML(c)}</div><div class="fs">
+      <input aria-label="Nome" data-k="name" value="${esc(c.name)}"><input aria-label="Geral" data-k="ovr" inputmode="numeric" value="${esc(c.ovr||'')}">
+      <select aria-label="Posição" data-k="pos">${posOpts(c.pos)}</select><select aria-label="Estilo de jogo" data-k="style">${styleOpts(c.style)}</select>
+      <select aria-label="Tipo de carta" data-k="type">${typeOpts(c.type)}</select>
+      ${editing?'':`<label class="chip" style="justify-content:center;min-height:36px"><input type="checkbox" data-k="keep" checked style="min-height:0;width:auto"> salvar</label>`}
+    </div></div>`).join('')}</div>`,
+    `<button class="btn ghost" data-act="close">Cancelar</button><button class="btn pri" data-act="savecards">${editing?'Salvar':'Salvar cartas'}</button>`);
+}
+function reviewForm(form, isNew){
+  pending = {kind:'form', form, isNew};
+  openDlg(isNew?'Formação lida':'Corrigir formação', `
+    <div class="fs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px">
+      <input class="in" data-fk="title" aria-label="Nome da referência" value="${esc(form.title)}" style="min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-size:16px">
+      <input class="in" data-fk="formation" aria-label="Esquema" value="${esc(form.formation)}" style="min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-size:16px">
+      <input class="in" data-fk="teamStyle" aria-label="Estilo do time" placeholder="Estilo do time" value="${esc(form.teamStyle||'')}" style="min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-size:16px">
+    </div>
+    <div class="review">${form.slots.map((s,i)=>`<div class="rv" data-i="${i}"><div class="ghostc" style="width:56px;aspect-ratio:3/4;font-size:14px">${esc(posL(s.pos))}</div><div class="fs">
+      <input aria-label="Jogador" data-k="player" value="${esc(s.player)}"><select aria-label="Posição" data-k="pos">${posOpts(s.pos)}</select><select aria-label="Estilo de jogo" data-k="style">${styleOpts(s.style)}</select>
+    </div></div>`).join('')}</div>`,
+    `<button class="btn ghost" data-act="close">Cancelar</button><button class="btn pri" data-act="saveform">Salvar formação</button>`);
+}
+async function savePending(){
+  const rows = [...document.querySelectorAll('#dlgB .rv')];
+  if (pending.kind==='cards'){
+    const keep = [];
+    rows.forEach(r=>{ const c = pending.list[+r.dataset.i]; const v = k => r.querySelector(`[data-k=${k}]`);
+      if (v('keep') && !v('keep').checked) return;
+      if (!v('name').value.trim()) return;
+      c.name = v('name').value.trim().slice(0,40) || c.name; c.ovr = Number(v('ovr').value)||null; c.pos = v('pos').value; c.style = v('style').value || null; c.type = v('type').value; keep.push(c); });
+    for (const c of keep){ const i = S.cards.findIndex(x=>x.id===c.id); if (i>=0) S.cards[i] = c; else S.cards.push(c); }
+    closeDlg(); toast(pending.editing ? 'Carta salva.' : `${keep.length} cartas salvas.`);
+    for (const c of keep) await saveItem('card', c);
+    lsSave();
+    if (!pending.editing && view()!=='cartas' && S.forms.length) { S.result=null; }
+    render();
+  } else {
+    const f = pending.form;
+    document.querySelectorAll('#dlgB [data-fk]').forEach(i=>{ f[i.dataset.fk] = i.value.trim() || (i.dataset.fk==='teamStyle'?null:f[i.dataset.fk]); });
+    rows.forEach(r=>{ const s = f.slots[+r.dataset.i]; s.player = r.querySelector('[data-k=player]').value.trim(); s.pos = r.querySelector('[data-k=pos]').value; s.style = r.querySelector('[data-k=style]').value || null; });
+    if (!f.shot) layout(f.slots);
+    const i = S.forms.findIndex(x=>x.id===f.id); if (i>=0) S.forms[i] = f; else S.forms.unshift(f);
+    S.selForm = f.id; S.result = null; closeDlg(); toast('Formação salva.');
+    await saveItem('form', f); lsSave();
+    location.hash = S.cards.length ? '#montar' : '#formacoes'; render();
+  }
+}
+
+/* ======================= exemplo (só na tela, nada é salvo) ======================= */
+function loadDemo(){
+  S.demo = true;
+  const slots = [['CF','Goal Poacher','Atacante A',88,50,12],['LWF','Roaming Flank','Ponta B',87,16,22],['RWF','Prolific Winger','Ponta C',89,84,22],['AMF','Hole Player','Meia D',86,50,36],
+    ['DMF','Anchor Man','Volante E',85,36,56],['CMF','Box-to-Box','Meio F',86,64,52],['LB','Offensive Full-back','Lateral G',84,14,72],['CB','Build Up','Zagueiro H',86,36,78],
+    ['CB','The Destroyer','Zagueiro I',85,64,78],['RB','Defensive Full-back','Lateral J',84,86,72],['GK','Offensive Goalkeeper','Goleiro K',86,50,92]];
+  S.forms = [{id:'demo-f', demo:true, title:'Exemplo: time de um jogador top', formation:'4-2-1-3', teamStyle:'Contra-ataque rápido', slots:slots.map(([pos,style,player,ovr,x,y])=>({pos,style,player,ovr,x,y}))}, ...S.forms];
+  const c = (name,ovr,pos,style,type,alt=[]) => ({id:'demo-'+name, demo:true, name, ovr, pos, style, type, alt});
+  S.cards = [c('Rafael Costa',91,'CF','Goal Poacher','epic'),c('Diego Lima',88,'CF','Target Man','standard'),c('Bruno Alves',90,'LWF','Roaming Flank','bigtime',['LMF']),
+    c('Tiago Rocha',89,'RWF','Cross Specialist','showtime'),c('Lucas Prado',87,'AMF','Classic No. 10','highlight',['SS']),c('Mateus Dias',88,'DMF','Anchor Man','potw'),
+    c('Felipe Souza',86,'CMF','Orchestrator','standard'),c('Caio Mendes',87,'CMF','Box-to-Box','epic',['DMF']),c('André Nunes',85,'LB','Offensive Full-back','standard'),
+    c('Pedro Viana',88,'CB','Build Up','bigtime'),c('Gustavo Reis',86,'CB','The Destroyer','standard'),c('Renan Melo',84,'CB','Extra Frontman','standard'),
+    c('Vitor Hugo Paz',83,'RB','Offensive Full-back','standard',['LB']),c('Hugo Ferraz',87,'GK','Defensive Goalkeeper','epic'),c('Igor Sales',82,'SS','Hole Player','standard',['AMF']), ...S.cards];
+  S.selForm = 'demo-f'; S.result = null; location.hash = '#montar'; render();
+}
+const PRESETS = {'4-3-3':['GK','LB','CB','CB','RB','CMF','DMF','CMF','LWF','CF','RWF'],'4-2-1-3':['GK','LB','CB','CB','RB','DMF','CMF','AMF','LWF','CF','RWF'],
+  '4-4-2':['GK','LB','CB','CB','RB','LMF','CMF','CMF','RMF','CF','CF'],'4-2-3-1':['GK','LB','CB','CB','RB','DMF','DMF','LMF','AMF','RMF','CF'],
+  '3-4-3':['GK','CB','CB','CB','LMF','CMF','CMF','RMF','LWF','CF','RWF'],'4-1-2-3':['GK','LB','CB','CB','RB','DMF','CMF','CMF','LWF','CF','RWF']};
+function layout(slots){
+  const ROW = p => p==='GK'?92 : ['CB','LB','RB'].includes(p)?74 : ['DMF','CMF','LMF','RMF'].includes(p)?53 : p==='AMF'?35 : 15;
+  const rows = {}; slots.forEach((s,i)=>(rows[ROW(s.pos)] ||= []).push(s));
+  for (const [y, list] of Object.entries(rows)){
+    list.sort((a,b)=>(POS[a.pos]?.x??50)-(POS[b.pos]?.x??50));
+    list.forEach((s,i)=>{ s.y = +y; s.x = list.length===1 ? (POS[s.pos]?.x ?? 50) : Math.round(12 + 76*i/(list.length-1)); });
+  }
+  return slots;
+}
+function manualForm(){
+  const key = '4-2-1-3';
+  const slots = layout(PRESETS[key].map(p=>({pos:p, style:null, player:'', ovr:null, x:null, y:null})));
+  return {id:'f'+uid(), title:'Minha formação', formation:key, teamStyle:null, slots, shot:null, created:Date.now()};
+}
+function clearDemo(){ S.demo=false; S.cards=S.cards.filter(c=>!c.demo); S.forms=S.forms.filter(f=>!f.demo); S.result=null; S.selForm=null; render(); }
+
+/* ======================= eventos ======================= */
+document.addEventListener('click', async e=>{
+  const b = e.target.closest('[data-act],[data-f]'); if (!b) return;
+  if (b.dataset.f){ S.filter = b.dataset.f; return renderCards(); }
+  const a = b.dataset.act, id = b.dataset.id;
+  if (a==='print') startPrint(b.dataset.kind || (view()==='formacoes'?'form':'cards'));
+  else if (a==='close') closeDlg();
+  else if (a==='cnext'){ cap.idx++; drawCrop(); }
+  else if (a==='cprev'){ cap.idx--; drawCrop(); }
+  else if (a==='cclear'){ cap.sels[cap.idx]=null; drawCrop(); }
+  else if (a==='read') readImages();
+  else if (a==='savecards'||a==='saveform') savePending();
+  else if (a==='build') build();
+  else if (a==='demo') loadDemo();
+  else if (a==='manualcard') reviewCards([{id:'c'+uid(), name:'', ovr:null, pos:'CF', alt:[], style:null, type:'standard', img:null, created:Date.now()}], true);
+  else if (a==='manualform') reviewForm(manualForm(), true);
+  else if (a==='cleardemo') clearDemo();
+  else if (a==='useform'){ S.selForm = id; S.result = null; location.hash = '#montar'; render(); }
+  else if (a==='editform'){ const f = S.forms.find(x=>x.id===id); if (f) reviewForm(JSON.parse(JSON.stringify(f)), false); }
+  else if (a==='delform'){ S.forms = S.forms.filter(x=>x.id!==id); if (S.result?.formId===id) S.result=null; await delItem('form', id); render(); toast('Formação apagada.'); }
+  else if (a==='editcard'){ const c = S.cards.find(x=>x.id===id); if (c) reviewCards([{...c}], true); }
+  else if (a==='delcard'){ S.cards = S.cards.filter(x=>x.id!==id); S.result=null; await delItem('card', id); render(); toast('Carta apagada.'); }
+});
+document.addEventListener('change', e=>{ if (e.target.id==='formSel'){ S.selForm = e.target.value; S.result = null; renderBuild(); } });
+$('printTop').addEventListener('click', ()=>startPrint(view()==='formacoes' || (view()==='montar' && !S.forms.length) ? 'form' : 'cards'));
+$('dlgX').addEventListener('click', closeDlg);
+window.addEventListener('hashchange', ()=>{ if ($('dlg').open) closeDlg(); render(); });
+initStore();
+}
+</script>
+</body>
+</html>
