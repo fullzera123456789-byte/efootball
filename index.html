@@ -143,6 +143,15 @@ kbd{font:700 13px Barlow;padding:3px 8px;border-radius:6px;background:var(--s3);
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:var(--s3);border:1px solid var(--line);padding:12px 16px;border-radius:12px;font-weight:600;transition:transform .25s;z-index:60;max-width:92vw}
 .toast.on{transform:translateX(-50%);visibility:visible}.toast{visibility:hidden}
 .note{font-size:12px;color:var(--fa);margin-top:10px}
+/* meu time */
+.grp{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 14px}
+.grp .f{min-height:40px}
+.tsec{margin-top:20px}
+.tsec h2{font-size:26px;display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.tsec h2 small{font:600 13px Barlow;color:var(--mu)}
+.cc .act select{flex:1;min-height:32px;border-radius:8px;border:1px solid var(--line);background:var(--s2);font-size:12px;font-weight:700;color:var(--mu);padding:0 4px}
+.banner{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;border-color:#3d5410;background:#1a2010}
+.banner b{color:var(--ac)}
 /* técnico */
 .tec{padding:14px 16px;margin-bottom:14px;display:grid;gap:10px}
 .tec .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -193,7 +202,7 @@ kbd{font:700 13px Barlow;padding:3px 8px;border-radius:6px;background:var(--s3);
     <a href="#montar"><i></i>Montar time</a>
     <a href="#meta"><i></i>Cartas do meta</a>
     <a href="#formacoes"><i></i>Formações de referência</a>
-    <a href="#cartas"><i></i>Minhas cartas</a>
+    <a href="#cartas"><i></i>Meu time</a>
   </nav>
   <button class="btn pri" id="printTop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg>Printar</button>
 </div></header>
@@ -252,6 +261,8 @@ function teamStyleKey(t){
   if (/long/.test(s)) return 'long';
   return null;
 }
+const GROUPS = {titular:'Titulares', reserva:'Reservas', nao:'Não relacionados'};
+const grpOf = c => GROUPS[c.grupo] ? c.grupo : 'nao';
 const TYPES = {epic:'Épico',bigtime:'Big Time',showtime:'Show Time',highlight:'Destaque',potw:'POTW',legend:'Lenda',standard:'Padrão'};
 
 /* ======================= estado ======================= */
@@ -382,7 +393,7 @@ function renderBuild(){
         <p>${forms.length ? `${forms.length} formação salva.` : 'Nenhuma formação salva.'} ${S.cards.length ? `${S.cards.length} cartas salvas.` : 'Nenhuma carta salva.'}</p>
         <div class="bar" style="justify-content:center;margin-top:14px">
           ${!forms.length?`<button class="btn pri" data-act="print" data-kind="form">${ICON_PRINT}Printar formação</button>`:''}
-          ${!S.cards.length?`<button class="btn ${forms.length?'pri':''}" data-act="print" data-kind="cards">${ICON_PRINT}Printar minhas cartas</button>`:''}
+          ${!S.cards.length?`<button class="btn ${forms.length?'pri':''}" data-act="print" data-kind="cards">${ICON_PRINT}Printar meu time</button>`:''}
           ${!S.demo?`<button class="btn ghost" data-act="demo">Ver um exemplo</button>`:''}
         </div></div>`;
     return;
@@ -422,6 +433,7 @@ function sideHTML(f, r){
       <div class="rows">${r.picks.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span>
         <div class="who"><b>${p.card?esc(p.card.name):'Sem carta'}</b><span>${p.card?`${esc(p.card.ovr||'')} · ${esc(posL(p.card.pos))} · ${esc(styleL(p.card.style))}`:'Você não tem carta para essa posição'}</span></div>
         <span class="chip ${p.card?(p.stK==='ok'&&p.posK==='ok'?'ok':p.posK==='bad'||p.stK==='bad'?'bad':'mid'):'bad'}">${!p.card?'falta':p.stK==='ok'&&p.posK==='ok'?'igual':p.posK!=='ok'?'adaptado':p.stK==='mid'?'estilo parecido':'outro estilo'}</span></div>`).join('')}</div></div>
+    <div class="card panel"><button class="btn pri" data-act="saveteam" style="width:100%">Salvar como meu time</button><p class="note" style="margin-bottom:0">Os 11 viram titulares, as reservas vão para Reservas e o resto para Não relacionados.</p></div>
     ${r.bench.length?`<div class="card panel"><h2>Reservas</h2><div class="bench">${r.bench.map(c=>cardHTML(c)).join('')}</div></div>`:''}
     ${miss.length?`<div class="card panel"><h2>Para ficar igual</h2><div class="rows">${miss.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span><div class="who"><b>Procure: ${esc(styleL(p.slot.style))}</b><span>na posição ${esc(posL(p.slot.pos))}${p.slot.player?`, como ${esc(p.slot.player)}`:''}</span></div><span class="chip bad">falta</span></div>`).join('')}</div></div>`:''}
     <div class="card panel"><h2>Análise do técnico</h2><div class="coach" id="coach">${esc(r.coach||'')}</div></div>`;
@@ -482,13 +494,20 @@ function renderForms(){
 
 function renderCards(){
   const counts = {}; S.cards.forEach(c=>{ counts[c.pos]=(counts[c.pos]||0)+1; });
-  const list = S.cards.filter(c=>S.filter==='all'||c.pos===S.filter).sort((a,b)=>(b.ovr||0)-(a.ovr||0));
-  $('app').innerHTML = `<div class="ph"><div><h1>Minhas cartas</h1><p>${S.cards.length} cartas salvas. Printe a lista do seu elenco que a página lê nome, geral, posição, estilo de jogo e tipo de carta.</p></div>
+  const list = S.cards.filter(c=>S.filter==='all'||c.pos===S.filter).sort((a,b)=>(POS[a.pos]?.line??9)-(POS[b.pos]?.line??9) || (b.ovr||0)-(a.ovr||0));
+  const by = g => list.filter(c=>grpOf(c)===g);
+  const last = S.lastAdd && S.cards.filter(c=>S.lastAdd.ids.includes(c.id));
+  const tile = c => `<div class="cc">${cardHTML(c)}<div class="meta"><b>${esc(c.ovr||'')} ${esc(posL(c.pos))}</b><span>${esc(TYPES[c.type]||'')}</span></div><div class="meta"><span>${esc(styleL(c.style))}</span></div>
+        <div class="act"><select data-grp="${esc(c.id)}" aria-label="Mover ${esc(c.name)}">${Object.entries(GROUPS).map(([k,l])=>`<option value="${k}"${grpOf(c)===k?' selected':''}>${k==='nao'?'Não relac.':l}</option>`).join('')}</select></div>
+        <div class="act"><button data-act="editcard" data-id="${esc(c.id)}">Corrigir</button><button data-act="delcard" data-id="${esc(c.id)}">Apagar</button></div></div>`;
+  $('app').innerHTML = `<div class="ph"><div><h1>Meu time</h1><p>${S.cards.length} cartas salvas. Printe seus titulares, reservas e não relacionados: cada print já entra direto no lugar certo.</p></div>
       <div class="bar" style="margin:0"><button class="btn" data-act="manualcard">Adicionar à mão</button><button class="btn pri" data-act="print" data-kind="cards">${ICON_PRINT}Printar cartas</button></div></div>
+    ${last && last.length ? `<div class="card banner"><span>Entraram <b>${last.length} cartas</b> em ${esc(GROUPS[S.lastAdd.grupo])}${S.lastAdd.ocr?' (lidas sem IA: confira nome, posição e estilo)':''}.</span><span class="bar" style="margin:0"><button class="btn sm" data-act="fixlast">Corrigir essas</button><button class="btn sm ghost" data-act="oklast">Está certo</button></span></div>` : ''}
     ${S.cards.length ? `<div class="filters" role="group" aria-label="Filtrar por posição"><button class="f" data-f="all" aria-pressed="${S.filter==='all'}">Todas ${S.cards.length}</button>${POS_KEYS.filter(p=>counts[p]).map(p=>`<button class="f" data-f="${p}" aria-pressed="${S.filter===p}">${posL(p)} ${counts[p]}</button>`).join('')}</div>
-      <div class="grid">${list.map(c=>`<div class="cc">${cardHTML(c)}<div class="meta"><b>${esc(c.ovr||'')} ${esc(posL(c.pos))}</b><span>${esc(TYPES[c.type]||'')}</span></div><div class="meta"><span>${esc(styleL(c.style))}</span></div>
-        <div class="act"><button data-act="editcard" data-id="${esc(c.id)}">Corrigir</button><button data-act="delcard" data-id="${esc(c.id)}">Apagar</button></div></div>`).join('')}</div>`
-      : `<div class="card empty"><h3>Nenhuma carta ainda</h3><p>Aperte Printar e selecione a lista de jogadores do seu elenco.</p></div>`}${demoNote()}`;
+      ${Object.entries(GROUPS).map(([g,l])=>{ const cs = by(g); const total = S.cards.filter(c=>grpOf(c)===g).length;
+        return `<section class="tsec"><h2>${l} <small>${total}${g==='titular'?' de 11':''}</small><button class="btn sm ghost" data-act="print" data-kind="cards" data-grupo="${g}" style="margin-left:auto">${ICON_PRINT}Printar ${l.toLowerCase()}</button></h2>
+          ${cs.length ? `<div class="grid">${cs.map(tile).join('')}</div>` : `<div class="card empty" style="padding:18px">${total?'Nenhuma carta dessa posição aqui.':'Nenhuma carta aqui ainda.'}</div>`}</section>`; }).join('')}`
+      : `<div class="card empty"><h3>Nenhuma carta ainda</h3><p>Aperte Printar e mande o print dos seus titulares, depois dos reservas e dos não relacionados.</p></div>`}${demoNote()}`;
 }
 
 /* ======================= técnicos ======================= */
@@ -607,10 +626,11 @@ function metaCard(id){ for (const l of Object.values(META?.positions||{})) { con
 let cap = null; // {kind, canvas, sel}
 function openDlg(title, body, foot){ $('dlgT').textContent = title; $('dlgB').innerHTML = body; $('dlgF').innerHTML = foot; if (!$('dlg').open) $('dlg').showModal(); }
 function closeDlg(){ $('dlg').close(); cap = null; }
-function startPrint(kind){
-  cap = {kind};
-  const what = kind==='form' ? 'o campo com a formação do jogador top' : 'a lista ou as cartas dos seus jogadores';
+function startPrint(kind, grupo){
+  cap = {kind, grupo: grupo || S.lastGrupo || 'titular'};
+  const what = kind==='form' ? 'o campo com a formação do jogador top' : 'os jogadores desse grupo';
   openDlg(kind==='form'?'Printar formação de referência':'Printar minhas cartas', `
+    ${kind==='cards'?`<div class="grp" role="group" aria-label="Esse print é de">${Object.entries(GROUPS).map(([k,l])=>`<button class="f" data-cg="${k}" aria-pressed="${cap.grupo===k}">${l}</button>`).join('')}</div>`:''}
     <div class="drop" id="drop">
       <h3>Selecione ${what}</h3>
       <p class="keys">No PC: aperte <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>, arraste sobre a área e depois aperte <kbd>Ctrl</kbd>+<kbd>V</kbd> aqui.</p>
@@ -701,18 +721,192 @@ function thumb(src, box, w=200, q=.72){
   return o.toDataURL('image/webp', q);
 }
 
+/* ======================= cartas lidas entram direto no time ======================= */
+const nkey = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim();
+async function addCards(list, grupo, ocr){
+  const ids = [];
+  for (const c of list){
+    if (!c.name || !c.name.trim()) continue;
+    /* mesma carta já salva (mesmo nome e geral): só muda de grupo */
+    const old = S.cards.find(x=>!x.demo && nkey(x.name)===nkey(c.name) && (!c.ovr || !x.ovr || x.ovr===c.ovr));
+    if (old){ old.grupo = grupo; if (c.img && !old.img) old.img = c.img; ids.push(old.id); await saveItem('card', old); continue; }
+    c.grupo = grupo; S.cards.push(c); ids.push(c.id); await saveItem('card', c);
+  }
+  lsSave(); S.result = null;
+  S.lastAdd = {ids, grupo, ocr}; S.filter = 'all';
+  closeDlg(); toast(`${ids.length} cartas em ${GROUPS[grupo]}.`);
+  if (location.hash !== '#cartas') location.hash = '#cartas'; else render();
+}
+async function saveTeam(){
+  const r = S.result; if (!r) return;
+  const tit = new Set(r.picks.filter(p=>p.card).map(p=>p.card.id)), res = new Set(r.bench.map(c=>c.id));
+  for (const c of S.cards){ const g = tit.has(c.id)?'titular':res.has(c.id)?'reserva':'nao'; if (c.grupo!==g){ c.grupo = g; await saveItem('card', c); } }
+  lsSave(); toast('Time salvo em Meu time.'); location.hash = '#cartas';
+}
+
+/* ======================= leitura sem IA (OCR no navegador) ======================= */
+const OCR_BASE = new URL('vendor/ocr/', location.href).href;
+let ocrW = null, NAMES = null;
+function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=bad; document.head.appendChild(s); }); }
+async function getOCR(onp){
+  if (ocrW) return ocrW;
+  if (!window.Tesseract) await loadScript(OCR_BASE+'tesseract.min.js');
+  ocrW = await Tesseract.createWorker('por', 1, {workerPath:OCR_BASE+'worker.min.js', corePath:OCR_BASE+'core', langPath:OCR_BASE+'lang', gzip:true,
+    logger: m => onp && onp(m)});
+  await ocrW.setParameters({preserve_interword_spaces:'1'});
+  return ocrW;
+}
+async function getNames(){
+  if (NAMES) return NAMES;
+  let list = [];
+  try{ list = await fetch('data/nomes.json').then(r=>r.json()); }catch(e){}
+  const extra = [...Object.values(META?.positions||{}).flat().map(c=>c.name), ...S.cards.filter(c=>!c.demo).map(c=>c.name)];
+  const set = new Map(); /* chave normalizada -> nome bonito */
+  for (const n of list) set.set(n, n.replace(/\b\w/g, ch=>ch.toUpperCase()));
+  for (const n of extra) set.set(nkey(n), n);
+  const byFirst = {}; for (const k of set.keys()){ (byFirst[k[0]] ||= []).push(k); }
+  return NAMES = {set, byFirst};
+}
+function lev(a, b, max){
+  if (Math.abs(a.length-b.length) > max) return max+1;
+  let prev = Array.from({length:b.length+1}, (_,i)=>i);
+  for (let i=1;i<=a.length;i++){ const cur=[i]; let best=i;
+    for (let j=1;j<=b.length;j++){ cur[j]=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+(a[i-1]===b[j-1]?0:1)); if (cur[j]<best) best=cur[j]; }
+    if (best > max) return max+1; prev = cur; }
+  return prev[b.length];
+}
+const OCR_POS = {GO:'GK',GK:'GK',GR:'GK',ZG:'CB',ZC:'CB',CB:'CB',DC:'CB',LE:'LB',LB:'LB',DE:'LB',LD:'RB',RB:'RB',DD:'RB',VOL:'DMF',DMF:'DMF',MDF:'DMF',MLG:'CMF',MC:'CMF',CMF:'CMF',
+  MLE:'LMF',ME:'LMF',LMF:'LMF',MLD:'RMF',MD:'RMF',RMF:'RMF',MAT:'AMF',MO:'AMF',AMF:'AMF',PTE:'LWF',PE:'LWF',AE:'LWF',LWF:'LWF',PTD:'RWF',PD:'RWF',AD:'RWF',RWF:'RWF',SA:'SS',SS:'SS',CA:'CF',AC:'CF',CF:'CF'};
+const UI_WORDS = new Set('sem tipo time idade voltar confirmar ordenar tecnicos jogadores elenco geral nivel estilo posicao forma condicao titulares reservas relacionados nao substituir trocar'.split(' '));
+function styleIndex(){
+  const out = [];
+  for (const [k,l] of Object.entries(STYLES)){ out.push([nkey(l),k]); out.push([nkey(k),k]); }
+  for (const [k,v] of Object.entries(ALIAS)) out.push([nkey(k),v]);
+  return out.sort((a,b)=>b[0].length-a[0].length);
+}
+/* lê o texto do print e acha nomes, gerais, posições e estilos, com a posição de cada um na imagem */
+async function ocrScan(canvas, onp){
+  const w = await getOCR(onp);
+  /* aumenta prints pequenos e deixa em cinza com mais contraste */
+  const k = Math.max(1, Math.min(3, 1800/canvas.width));
+  const c = document.createElement('canvas'); c.width = Math.round(canvas.width*k); c.height = Math.round(canvas.height*k);
+  const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.35)'; g.drawImage(canvas, 0, 0, c.width, c.height);
+  const {data} = await w.recognize(c);
+  const N = await getNames(), SI = styleIndex();
+  const mk = x => ({t:x.text.trim(), n:nkey(x.text), b:x.bbox});
+  const words = data.words.filter(x=>x.text && x.text.trim()).map(mk);
+  const box = ws => ({x0:Math.min(...ws.map(x=>x.b.x0)), y0:Math.min(...ws.map(x=>x.b.y0)), x1:Math.max(...ws.map(x=>x.b.x1)), y1:Math.max(...ws.map(x=>x.b.y1))});
+  const names = [], nums = [], poss = [], styles = [];
+  for (const x of words){
+    const raw = x.t.replace(/[^\wÀ-ú]/g,'');
+    if (/^\d{2,3}$/.test(raw) && +raw>=40 && +raw<=110) nums.push({v:+raw, b:x.b});
+    const up = raw.toUpperCase();
+    /* sigla em maiúsculas (aceita a 1ª letra minúscula, ex. zG, que o leitor às vezes erra) */
+    if (OCR_POS[up] && (raw===up || (raw.length>=2 && raw[0]!==up[0] && raw.slice(1)===up.slice(1)))) poss.push({v:OCR_POS[up], b:x.b});
+  }
+  for (const ln of data.lines){
+    const lw = (ln.words||[]).filter(x=>x.text && x.text.trim()).map(mk);
+    /* estilos: janelas de palavras que batem com um estilo (cada um com o lugar dele na imagem) */
+    const SM = new Map(SI);
+    const su = new Set();
+    for (let len=Math.min(4,lw.length); len>=1; len--) for (let i=0;i+len<=lw.length;i++){
+      const win = lw.slice(i,i+len); if (win.some(x=>su.has(x))) continue;
+      const key = win.map(x=>x.n).join(' ').trim();
+      if (key.length>=5 && SM.has(key)){ styles.push({v:SM.get(key), b:box(win)}); win.forEach(x=>su.add(x)); }
+    }
+    /* nomes: janelas de 1 a 4 palavras seguidas, maiores primeiro, sem repetir palavra */
+    const used = new Set();
+    for (let len=Math.min(4,lw.length); len>=1; len--){
+      for (let i=0;i+len<=lw.length;i++){
+        const win = lw.slice(i,i+len); if (win.some(x=>used.has(x)||su.has(x))) continue;
+        const key = win.map(x=>x.n).join(' ').trim();
+        if (!key || /\d/.test(key) || UI_WORDS.has(key) || key.length<4) continue;
+        if (len===1 && key.length<5) continue;
+        let hit = N.set.has(key) ? key : null;
+        if (!hit && key.length>=7){
+          const max = key.length>=12 ? 2 : 1;
+          hit = (N.byFirst[key[0]]||[]).find(n=>Math.abs(n.length-key.length)<=max && lev(n,key,max)<=max) || null;
+        }
+        if (!hit) continue;
+        const exact = nkey(win.map(x=>x.t).join(' '))===hit;
+        names.push({name: exact ? win.map(x=>x.t).join(' ').replace(/[^\wÀ-ú .'-]/g,'') : N.set.get(hit), b:box(win), h:box(win).y1-box(win).y0});
+        win.forEach(x=>used.add(x));
+      }
+    }
+  }
+  return {W:c.width, H:c.height, names, nums, poss, styles, k};
+}
+const ctr = b => [(b.x0+b.x1)/2, (b.y0+b.y1)/2];
+const dist = (a,b) => { const [ax,ay]=ctr(a), [bx,by]=ctr(b); return Math.hypot((ax-bx)*2, ay-by); };
+/* junta cada coisa com o nome mais perto (cada número, posição e estilo vai para uma carta só) */
+function attach(anchors, items, maxF, field){
+  const pairs = [];
+  anchors.forEach((a,i)=>items.forEach((it,j)=>{ const d = dist(a.b,it.b); if (d <= maxF*(a.h||20)) pairs.push([d,i,j]); }));
+  pairs.sort((x,y)=>x[0]-y[0]);
+  const ua = new Set(), ui = new Set();
+  for (const [,i,j] of pairs){ if (ua.has(i)||ui.has(j)) continue; anchors[i][field] = items[j]; ua.add(i); ui.add(j); }
+}
+async function readOCR(){
+  const kind = cap.kind, n = cap.canvases.length, grupo = cap.grupo;
+  const crops = cap.canvases.map((_,i)=>cropped(i, 2400));
+  openDlg(kind==='form'?'Lendo a formação…':'Lendo as cartas…', `<div class="prog"><i id="rp" style="width:4%"></i></div><p class="muted" id="rt">Preparando o leitor (só demora na primeira vez).</p>`, `<button class="btn ghost" data-act="close">Cancelar</button>`);
+  const prog = (i) => m => { const p=$('rp'), t=$('rt'); if (!p) return;
+    if (m.status==='recognizing text'){ p.style.width = Math.round(((i + m.progress)/n)*100)+'%'; if (t) t.textContent = n>1?`Lendo a imagem ${i+1} de ${n}…`:'Lendo o print…'; }
+    else if (t && i===0) t.textContent = 'Preparando o leitor (só demora na primeira vez).'; };
+  try{
+    if (kind==='form'){
+      const r = await ocrScan(crops[0], prog(0));
+      const slots = r.poss.map(p=>({b:p.b, h:p.b.y1-p.b.y0, pos:p.v}));
+      if (slots.length < 7) throw new Error('poucas posições');
+      /* goleiro quase sempre fica embaixo e o leitor às vezes perde: completa */
+      if (slots.length < 11 && !slots.some(x=>x.pos==='GK')) slots.push({pos:'GK', h:20, b:{x0:r.W*.48, x1:r.W*.52, y0:r.H*.9, y1:r.H*.94}});
+      attach(slots, r.names, 8, 'nm'); attach(slots, r.styles, 10, 'st');
+      const shot = crops[0], sm = document.createElement('canvas'); const kk = Math.min(1, 520/shot.width); sm.width=shot.width*kk; sm.height=shot.height*kk; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
+      const form = {id:'f'+uid(), title:'Formação top', formation:'', teamStyle:null,
+        slots: slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:s.st?.v||null, player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100)}; }),
+        shot: sm.toDataURL('image/jpeg',.62), created: Date.now()};
+      /* esquema: conta defensores, meio e ataque */
+      const L = form.slots.filter(s=>s.pos!=='GK').map(s=>POS[s.pos].line);
+      form.formation = [1,2,3].map(l=>L.filter(x=>x===l).length).filter(Boolean).join('-');
+      return reviewForm(form, true);
+    }
+    let all = [];
+    for (let i=0;i<n;i++){
+      const r = await ocrScan(crops[i], prog(i));
+      const cards = r.names.map(x=>({...x}));
+      attach(cards, r.nums, 16, 'ov'); attach(cards, r.poss, 16, 'ps'); attach(cards, r.styles, 6, 'st');
+      const metaBy = new Map(Object.values(META?.positions||{}).flat().map(c=>[nkey(c.name), c]));
+      all = all.concat(cards.map(x=>{
+        const mc = metaBy.get(nkey(x.name));
+        const pos = x.ps?.v || mc?.pos || 'CMF';
+        const sty = x.st?.v || (mc && STYLES[ALIAS[mc.style]||mc.style] ? (ALIAS[mc.style]||mc.style) : null);
+        /* foto: pedaço em volta do nome (a carta costuma ficar em cima do nome) */
+        const h = x.h || 20, [cx] = ctr(x.b);
+        /* do topo (geral/posição, se achou) até o nome, no formato de carta 3:4 */
+        const top = Math.min(x.b.y0 - h*6, x.ov ? x.ov.b.y0 - h*.6 : Infinity, x.ps ? x.ps.b.y0 - h*1.6 : Infinity);
+        const bot = x.b.y1 + h*.4, bh = bot - top, bw = Math.max(x.b.x1-x.b.x0, bh*.75);
+        const bx = [Math.max(0,cx-bw/2), Math.max(0,top), Math.min(r.W,cx+bw/2), Math.min(r.H,bot)];
+        return {id:'c'+uid(), name:String(x.name).slice(0,40), ovr:x.ov?.v||null, pos, alt:[], style:sty, type:'standard',
+          img: thumb(crops[i], [bx[0]/r.W, bx[1]/r.H, bx[2]/r.W, bx[3]/r.H], 150), created:Date.now()};
+      }));
+    }
+    if (!all.length) throw new Error('nenhum nome');
+    addCards(all, grupo, true);
+  }catch(e){
+    console.warn(e);
+    openDlg('Não reconheci', `<p>Não consegui achar ${kind==='form'?'as posições da formação':'nomes de jogadores'} nesse print.</p>
+      <p class="muted">Dicas: use print de verdade (Win+Shift+S no PC ou o print do celular) em vez de foto da tela, e recorte perto ${kind==='form'?'do campo':'dos nomes'}.</p>
+      <p class="muted">A leitura com IA, que reconhece tudo, fica na versão do Claude: <a href="${FULL}" target="_blank" rel="noopener" style="color:var(--ac)">abrir</a></p>`,
+      `<button class="btn ghost" data-act="close">Fechar</button><button class="btn" data-act="${kind==='form'?'manualform':'manualcard'}">Cadastrar à mão</button><button class="btn pri" data-act="print" data-kind="${kind}">Tentar de novo</button>`);
+  }
+}
+
 /* ======================= leitura com o Claude ======================= */
 const CARD_RULES = `Posições (use só estas chaves): ${POS_KEYS.join(', ')} (GO/GK=GK, ZG/ZC/DC/CB=CB, LE/DE=LB, LD/DD=RB, VOL/MDf/DMF=DMF, MLG/MC/CMF=CMF, MLE/ME=LMF, MLD/MD=RMF, MAT/MO/AMF=AMF, PTE/PE/AE=LWF, PTD/PD/AD=RWF, SA/SS=SS, CA/AC/CF=CF).
 Estilos de jogo (use só estes nomes em inglês, traduza do que estiver escrito no print): ${STYLE_KEYS.join(', ')}. Se não der para ver, use null.
 Tipos de carta (chaves): epic, bigtime, showtime, highlight, potw, legend, standard. Deduza pela arte/borda da carta; se não souber, standard.`;
 async function readImages(){
-  if (!S.sample){
-    openDlg('Ler prints só na versão do Claude', `<p>Quem lê os prints é o Claude, e ele só funciona na versão do site aberta pelo Claude:</p>
-      <p><a href="${FULL}" target="_blank" rel="noopener" style="color:var(--ac);font-weight:700">${FULL}</a></p>
-      <p class="muted">Aqui você pode cadastrar à mão.</p>`,
-      `<button class="btn ghost" data-act="close">Fechar</button><button class="btn pri" data-act="${cap.kind==='form'?'manualform':'manualcard'}">Cadastrar à mão</button>`);
-    return;
-  }
+  if (!S.sample) return readOCR();
   const kind = cap.kind, n = cap.canvases.length;
   const crops = cap.canvases.map((_,i)=>cropped(i));
   openDlg(kind==='form'?'Lendo a formação…':'Lendo as cartas…', `<div class="prog"><i id="rp" style="width:8%"></i></div><p class="muted" id="rt">Mandando ${n>1?n+' imagens':'o print'} para o Claude ler.</p>`, `<button class="btn ghost" data-act="close">Cancelar</button>`);
@@ -744,7 +938,7 @@ ${CARD_RULES}`,
         const p=$('rp'); if (p) p.style.width = ((i+1)/n*100)+'%';
       }
       if (!all.length) throw new Error('vazio');
-      reviewCards(all);
+      addCards(all, cap.grupo, false);
     }
   }catch(e){
     const msg = e && e.code==='not_granted' ? 'A página precisa da sua permissão para usar o Claude.' : e && e.code==='rate_limited' ? 'Muitos pedidos agora. Espere um minuto e tente de novo.' : 'Não consegui ler esse print. Tente recortar mais perto das cartas ou do campo.';
@@ -760,7 +954,7 @@ const typeOpts = v => Object.entries(TYPES).map(([k,l])=>`<option value="${k}"${
 let pending = null;
 function reviewCards(list, editing=false){
   pending = {kind:'cards', list, editing};
-  openDlg(editing?'Corrigir carta':`Encontrei ${list.length} cartas`, `<p class="muted" style="margin-top:0">Confira se está igual ao print e corrija o que precisar.</p><div class="review">${list.map((c,i)=>`
+  openDlg(editing?(list.length>1?`Corrigir ${list.length} cartas`:'Corrigir carta'):`Encontrei ${list.length} cartas`, `<p class="muted" style="margin-top:0">Confira se está igual ao print e corrija o que precisar.</p><div class="review">${list.map((c,i)=>`
     <div class="rv" data-i="${i}"><div style="width:56px">${cardHTML(c)}</div><div class="fs">
       <input aria-label="Nome" data-k="name" value="${esc(c.name)}"><input aria-label="Geral" data-k="ovr" inputmode="numeric" value="${esc(c.ovr||'')}">
       <select aria-label="Posição" data-k="pos">${posOpts(c.pos)}</select><select aria-label="Estilo de jogo" data-k="style">${styleOpts(c.style)}</select>
@@ -791,7 +985,7 @@ async function savePending(){
       if (!v('name').value.trim()) return;
       c.name = v('name').value.trim().slice(0,40) || c.name; c.ovr = Number(v('ovr').value)||null; c.pos = v('pos').value; c.style = v('style').value || null; c.type = v('type').value; keep.push(c); });
     for (const c of keep){ const i = S.cards.findIndex(x=>x.id===c.id); if (i>=0) S.cards[i] = c; else S.cards.push(c); }
-    closeDlg(); toast(pending.editing ? 'Carta salva.' : `${keep.length} cartas salvas.`);
+    closeDlg(); toast(pending.editing ? (keep.length>1?'Cartas salvas.':'Carta salva.') : `${keep.length} cartas salvas.`); if (pending.editing) S.lastAdd = null;
     for (const c of keep) await saveItem('card', c);
     lsSave();
     if (!pending.editing && view()!=='cartas' && S.forms.length) { S.result=null; }
@@ -844,15 +1038,16 @@ function clearDemo(){ S.demo=false; S.cards=S.cards.filter(c=>!c.demo); S.forms=
 
 /* ======================= eventos ======================= */
 document.addEventListener('click', async e=>{
-  const b = e.target.closest('[data-act],[data-f],[data-mp],[data-ms],[data-ts]'); if (!b) return;
+  const b = e.target.closest('[data-act],[data-f],[data-mp],[data-ms],[data-ts],[data-cg]'); if (!b) return;
   if (b.dataset.f){ S.filter = b.dataset.f; return renderCards(); }
   if (b.dataset.mp){ S.metaPos = b.dataset.mp; S.metaStyle = 'all'; return renderMeta(); }
   if (b.dataset.ms){ S.metaStyle = b.dataset.ms; return renderMeta(); }
+  if (b.dataset.cg){ cap.grupo = S.lastGrupo = b.dataset.cg; document.querySelectorAll('[data-cg]').forEach(x=>x.setAttribute('aria-pressed', x.dataset.cg===cap.grupo)); return; }
   if (b.dataset.ts){ const mine = TEC.mine.find(x=>x.id===TEC.sel);
     if (mine){ mine.style = b.dataset.ts; TEC.style = null; } else TEC.style = TEC.style===b.dataset.ts && !curCoach() ? null : b.dataset.ts;
     tecSave(); return renderBuild(); }
   const a = b.dataset.act, id = b.dataset.id;
-  if (a==='print') startPrint(b.dataset.kind || (view()==='formacoes'?'form':'cards'));
+  if (a==='print') startPrint(b.dataset.kind || (view()==='formacoes'?'form':'cards'), b.dataset.grupo);
   else if (a==='close') closeDlg();
   else if (a==='cnext'){ cap.idx++; drawCrop(); }
   else if (a==='cprev'){ cap.idx--; drawCrop(); }
@@ -861,10 +1056,13 @@ document.addEventListener('click', async e=>{
   else if (a==='savecards'||a==='saveform') savePending();
   else if (a==='build') build();
   else if (a==='demo') loadDemo();
-  else if (a==='manualcard') reviewCards([{id:'c'+uid(), name:'', ovr:null, pos:'CF', alt:[], style:null, type:'standard', img:null, created:Date.now()}], true);
+  else if (a==='manualcard') reviewCards([{id:'c'+uid(), name:'', ovr:null, pos:'CF', alt:[], style:null, type:'standard', img:null, grupo:S.lastGrupo||'titular', created:Date.now()}], true);
   else if (a==='manualform') reviewForm(manualForm(), true);
   else if (a==='cleardemo') clearDemo();
   else if (a==='addtec') addTec();
+  else if (a==='fixlast'){ const l = S.cards.filter(c=>S.lastAdd?.ids.includes(c.id)).map(c=>({...c})); if (l.length) reviewCards(l, true); }
+  else if (a==='oklast'){ S.lastAdd = null; renderCards(); }
+  else if (a==='saveteam') saveTeam();
   else if (a==='usetec'){ TEC.sel = id; TEC.style = null; tecSave(); renderBuild(); }
   else if (a==='savetec'){ const n = $('tecName').value.trim(); if (!n) return toast('Escreva o nome do técnico.');
     const t = {id:'t'+uid(), name:n.slice(0,40), style:$('tecStyle').value}; TEC.mine.push(t); TEC.sel = t.id; TEC.style = null; tecSave(); closeDlg(); renderBuild(); toast('Técnico salvo.'); }
@@ -882,6 +1080,7 @@ document.addEventListener('click', async e=>{
   else if (a==='delcard'){ S.cards = S.cards.filter(x=>x.id!==id); S.result=null; await delItem('card', id); render(); toast('Carta apagada.'); }
 });
 document.addEventListener('change', e=>{ if (e.target.id==='formSel'){ S.selForm = e.target.value; S.result = null; renderBuild(); }
+  if (e.target.dataset.grp){ const c = S.cards.find(x=>x.id===e.target.dataset.grp); if (c){ c.grupo = e.target.value; saveItem('card', c); lsSave(); renderCards(); toast(`${c.name} foi para ${GROUPS[c.grupo]}.`); } return; }
   if (e.target.id==='tecSel'){ TEC.sel = e.target.value || null; TEC.style = null; tecSave(); renderBuild(); } });
 $('printTop').addEventListener('click', ()=>startPrint(view()==='formacoes' || (view()==='montar' && !S.forms.length) ? 'form' : 'cards'));
 $('dlgX').addEventListener('click', closeDlg);
