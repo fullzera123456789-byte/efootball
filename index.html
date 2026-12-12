@@ -925,9 +925,10 @@ function styleIndex(){
 async function ocrScan(canvas, onp){
   const w = await getOCR(onp);
   /* aumenta prints pequenos e deixa em cinza com mais contraste */
-  const k = Math.max(1, Math.min(3, 1800/canvas.width));
+  /* só aumenta prints pequenos; filtros de contraste estragavam a leitura de nomes sobre o campo */
+  const k = canvas.width < 1100 ? Math.min(2, 1400/canvas.width) : 1;
   const c = document.createElement('canvas'); c.width = Math.round(canvas.width*k); c.height = Math.round(canvas.height*k);
-  const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.35)'; g.drawImage(canvas, 0, 0, c.width, c.height);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, c.width, c.height);
   const {data} = await withTimeout(w.recognize(c), 120000, 'a leitura do print demorou demais');
   const N = await getNames(), SI = styleIndex();
   const mk = x => ({t:x.text.trim(), n:nkey(x.text), b:x.bbox});
@@ -942,7 +943,7 @@ async function ocrScan(canvas, onp){
     if (OCR_POS[up] && (raw===up || (raw.length>=2 && raw[0]!==up[0] && raw.slice(1)===up.slice(1)))) poss.push({v:OCR_POS[up], b:x.b});
   }
   for (const ln of data.lines){
-    const lw = (ln.words||[]).filter(x=>x.text && x.text.trim()).map(mk);
+    const lw = (ln.words||[]).filter(x=>x.text && x.text.trim()).map(mk).filter(x=>x.n && (x.n.length>1 || /^\d$/.test(x.n)));
     /* estilos: janelas de palavras que batem com um estilo (cada um com o lugar dele na imagem) */
     const SM = new Map(SI);
     const su = new Set();
@@ -993,14 +994,29 @@ async function readOCR(){
   try{
     if (kind==='form'){
       const r = await ocrScan(crops[0], prog(0));
+      await getDB();
       const slots = r.poss.map(p=>({b:p.b, h:p.b.y1-p.b.y0, pos:p.v}));
-      if (slots.length < 7) throw new Error('poucas posições');
+      attach(slots, r.names, 8, 'nm');
+      /* nomes sem sigla de posição perto: viram posição no lugar do nome, com a posição da carta na base */
+      const usedN = new Set(slots.map(x=>x.nm).filter(Boolean));
+      const usedK = new Set([...usedN].map(x=>nkey(x.name)));
+      for (const nm of r.names){ if (usedN.has(nm) || usedK.has(nkey(nm.name)) || slots.length>=11) continue;
+        const m = dbPick(nm.name, r.nums.length?null:null, null);
+        if (!m) continue;
+        slots.push({b:nm.b, h:nm.h, pos:m.pos, nm}); usedN.add(nm); usedK.add(nkey(nm.name)); }
+      if (!slots.length) throw new Error('não achei posições nem nomes de jogadores');
       /* goleiro quase sempre fica embaixo e o leitor às vezes perde: completa */
       if (slots.length < 11 && !slots.some(x=>x.pos==='GK')) slots.push({pos:'GK', h:20, b:{x0:r.W*.48, x1:r.W*.52, y0:r.H*.9, y1:r.H*.94}});
-      attach(slots, r.names, 8, 'nm'); attach(slots, r.styles, 10, 'st');
+      attach(slots, r.styles, 10, 'st');
       const shot = crops[0], sm = document.createElement('canvas'); const kk = Math.min(1, 520/shot.width); sm.width=shot.width*kk; sm.height=shot.height*kk; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
-      const form = {id:'f'+uid(), title:'Formação top', formation:'', teamStyle:null,
-        slots: slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:s.st?.v||null, player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100)}; }),
+      /* estilo: o da carta na base, se não leu escrito */
+      const styleOf = s => s.st?.v || (s.nm ? styleKey(dbPick(s.nm.name, null, s.pos)?.style, dbPick(s.nm.name, null, s.pos)?.defStyle) : null);
+      const read = slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:styleOf(s), player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100)}; });
+      /* faltou gente: completa com um 4-3-3 nas posições que não apareceram (você corrige na tela seguinte) */
+      if (read.length < 11){ const need = PRESETS['4-3-3'].slice(); for (const s of read){ const i = need.indexOf(s.pos); if (i>=0) need.splice(i,1); }
+        const extra = layout(need.slice(0, 11-read.length).map(p=>({pos:p, style:null, player:'', ovr:null, x:null, y:null}))); read.push(...extra); }
+      const form = {id:'f'+uid(), title:'Formação top', formation:'', teamStyle:null, partial: slots.length<11 ? slots.length : 0,
+        slots: read,
         shot: sm.toDataURL('image/jpeg',.62), created: Date.now()};
       /* esquema: conta defensores, meio e ataque */
       const L = form.slots.filter(s=>s.pos!=='GK').map(s=>POS[s.pos].line);
@@ -1132,7 +1148,7 @@ function reviewCards(list, editing=false){
 function reviewForm(form, isNew){
   if (cap?.mine && isNew){ form.mine = true; form.title = 'Minha formação'; }
   pending = {kind:'form', form, isNew};
-  openDlg(isNew?'Formação lida':'Corrigir formação', `
+  openDlg(isNew?'Formação lida':'Corrigir formação', `${form.partial?`<p class="note" style="margin-top:0;color:var(--gold)">Reconheci ${form.partial} de 11 jogadores. Os outros entraram num 4-3-3 provisório: confira posição e nome.</p>`:''}
     <div class="fs" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px">
       <input class="in" data-fk="title" aria-label="Nome da referência" value="${esc(form.title)}" style="min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-size:16px">
       <input class="in" data-fk="formation" aria-label="Esquema" value="${esc(form.formation)}" style="min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-size:16px">
