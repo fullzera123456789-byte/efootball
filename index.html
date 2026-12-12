@@ -1019,7 +1019,8 @@ async function readOCR(){
     console.warn(e);
     openDlg('Não reconheci', `<p>Não consegui achar ${kind==='form'?'as posições da formação':'nomes de jogadores'} nesse print.</p>
       <p class="muted">Dicas: use print de verdade (Win+Shift+S no PC ou o print do celular) em vez de foto da tela, e recorte perto ${kind==='form'?'do campo':'dos nomes'}.</p>
-      <p class="muted">A leitura com IA, que reconhece tudo, fica na versão do Claude: <a href="${FULL}" target="_blank" rel="noopener" style="color:var(--ac)">abrir</a></p>`,
+      <p class="muted">A leitura com IA, que reconhece tudo, fica na versão do Claude: <a href="${FULL}" target="_blank" rel="noopener" style="color:var(--ac)">abrir</a></p>
+      <p class="note">Detalhe do erro: ${esc(e && (e.message || e) || 'desconhecido')}</p>`,
       `<button class="btn ghost" data-act="close">Fechar</button><button class="btn" data-act="${kind==='form'?'manualform':'manualcard'}">Cadastrar à mão</button><button class="btn pri" data-act="print" data-kind="${kind}">Tentar de novo</button>`);
   }
 }
@@ -1066,7 +1067,8 @@ ${CARD_RULES}`,
     }
   }catch(e){
     const msg = e && e.code==='not_granted' ? 'A página precisa da sua permissão para usar o Claude.' : e && e.code==='rate_limited' ? 'Muitos pedidos agora. Espere um minuto e tente de novo.' : 'Não consegui ler esse print. Tente recortar mais perto das cartas ou do campo.';
-    openDlg('Não deu certo', `<p>${esc(msg)}</p>`, `<button class="btn ghost" data-act="close">Fechar</button><button class="btn pri" data-act="print" data-kind="${kind}">Tentar de novo</button>`);
+    console.warn(e);
+    openDlg('Não deu certo', `<p>${esc(msg)}</p><p class="note">Detalhe do erro: ${esc(e && (e.code || e.message) || 'desconhecido')}</p>`, `<button class="btn ghost" data-act="close">Fechar</button><button class="btn pri" data-act="print" data-kind="${kind}">Tentar de novo</button>`);
   }
 }
 const clamp = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : null; };
