@@ -15,3 +15,6 @@ Os nomes lidos são conferidos em `data/nomes.json` (nomes de jogadores do pesdb
 
 ## Meu time
 Cada carta tem um grupo: Titulares, Reservas ou Não relacionados. Ao printar, você escolhe o grupo e as cartas entram direto nele.
+
+## Base de cartas
+`data/cartas.json`: as cartas especiais do pesdb.net (nome, posição, geral, máximo, tipo e estilos). O site usa para completar cada carta lida (foto, estilo, tipo). Atualizar: `python3 -I tools/base.py` (uns 25 min).
