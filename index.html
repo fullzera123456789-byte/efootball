@@ -448,6 +448,7 @@ function renderBuild(){
       <select id="formSel" aria-label="Formação de referência">${forms.map(x=>`<option value="${esc(x.id)}"${x.id===f.id?' selected':''}>${esc(x.title||'Formação')} · ${esc(x.formation||'')}</option>`).join('')}</select>
       <button class="btn pri" data-act="build">${r?'Refazer ao vivo':'Montar meu time'}</button>
       <button class="btn" data-act="print" data-kind="cards">${ICON_PRINT}Adicionar cartas</button>
+      <button class="btn ghost" data-act="delform" data-id="${esc(f.id)}">Apagar esta formação</button>
     </div>
     <div class="seg" role="group" aria-label="Formação em campo" style="margin:-4px 0 14px"><button class="f" data-field="ref" aria-pressed="${S.field!=='mine'}">Campo igual à referência</button><button class="f" data-field="mine" aria-pressed="${S.field==='mine'}"${myForm()?'':' disabled title="Printe sua formação em Meu time"'}>Na minha formação${myForm()?' · '+esc(myForm().formation||''):''}</button></div>
     ${tecHTML(f)}
@@ -560,7 +561,7 @@ function renderCards(){
       <div class="bar" style="margin:0"><button class="btn" data-act="manualcard">Adicionar à mão</button><button class="btn pri" data-act="print" data-kind="cards">${ICON_PRINT}Printar cartas</button></div></div>
     ${last && last.length ? `<div class="card banner"><span>Entraram <b>${last.length} cartas</b> em ${esc(GROUPS[S.lastAdd.grupo])}${S.lastAdd.ocr?' (lidas sem IA: confira nome, posição e estilo)':''}.</span><span class="bar" style="margin:0"><button class="btn sm" data-act="fixlast">Corrigir essas</button><button class="btn sm ghost" data-act="oklast">Está certo</button></span></div>` : ''}
     <section class="tsec" style="margin-top:0"><h2>Minha formação <small>${myForm()?esc(myForm().formation||''):'ainda não tem'}</small>
-      <span class="bar" style="margin:0 0 0 auto"><button class="btn sm ghost" data-act="manualmy">Montar à mão</button><button class="btn sm" data-act="print" data-kind="myform">${ICON_PRINT}Printar minha formação</button></span></h2>
+      <span class="bar" style="margin:0 0 0 auto">${myForm()?'<button class="btn sm ghost" data-act="delmy">Apagar formação</button>':''}<button class="btn sm ghost" data-act="manualmy">${myForm()?'Corrigir':'Montar à mão'}</button><button class="btn sm" data-act="print" data-kind="myform">${ICON_PRINT}Printar minha formação</button></span></h2>
       ${myForm() ? `<div class="build" style="grid-template-columns:minmax(0,1fr)">${myPitch()}</div><p class="note">Do jeito que está no seu jogo. Os titulares entram nas posições que mais combinam.</p>` : `<div class="card empty" style="padding:18px">Printe a tela da sua escalação no jogo para o campo ficar igual ao seu.</div>`}</section>
     ${S.cards.length ? `<div class="filters" role="group" aria-label="Filtrar por posição"><button class="f" data-f="all" aria-pressed="${S.filter==='all'}">Todas ${S.cards.length}</button>${POS_KEYS.filter(p=>counts[p]).map(p=>`<button class="f" data-f="${p}" aria-pressed="${S.filter===p}">${posL(p)} ${counts[p]}</button>`).join('')}</div>
       ${Object.entries(GROUPS).map(([g,l])=>{ const cs = by(g); const total = S.cards.filter(c=>grpOf(c)===g).length;
@@ -1195,6 +1196,7 @@ document.addEventListener('click', async e=>{
   else if (a==='demo') loadDemo();
   else if (a==='manualcard') reviewCards([{id:'c'+uid(), name:'', ovr:null, pos:'CF', alt:[], style:null, type:'standard', img:null, grupo:S.lastGrupo||'titular', created:Date.now()}], true);
   else if (a==='manualform') reviewForm(manualForm(), true);
+  else if (a==='delmy'){ const m = myForm(); if (m){ S.forms = S.forms.filter(x=>x.id!==m.id); S.field = 'ref'; S.result = null; await delItem('form', m.id); lsSave(); render(); toast('Minha formação apagada.'); } }
   else if (a==='manualmy'){ const f = myForm() ? JSON.parse(JSON.stringify(myForm())) : {...manualForm(), mine:true, title:'Minha formação'}; reviewForm(f, !myForm()); }
   else if (a==='cleardemo') clearDemo();
   else if (a==='addtec') addTec();
