@@ -62,6 +62,7 @@ select{min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--
 .slot .pc.art{max-width:64px}
 .slot{width:15%}
 .slot .tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.slot .tag{color:var(--gold)}.slot .pn{font-size:10px;font-weight:700;line-height:1.1;color:#fff;text-shadow:0 1px 2px #000;max-width:120%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slot .tag.ok{color:var(--ac)}.slot .tag.mid{color:var(--gold)}.slot .tag.bad{color:var(--red)}
 .ghostc{aspect-ratio:3/4;border-radius:10px;border:2px dashed rgba(255,255,255,.25);display:grid;place-items:center;background:rgba(0,0,0,.18);color:rgba(255,255,255,.75);font:700 15px "Barlow Condensed"}
 .ghostc small{display:block;font:600 9px Barlow;color:rgba(255,255,255,.55);padding:0 3px}
@@ -197,7 +198,7 @@ kbd{font:700 13px Barlow;padding:3px 8px;border-radius:6px;background:var(--s3);
 .cropimg{position:relative;user-select:none;touch-action:none;line-height:0;margin:0 auto;width:fit-content;max-width:100%}
 .cropimg img{max-height:58vh;max-width:100%;display:block;border-radius:10px}
 
-@media(max-width:600px){.ph h1{font-size:30px}.slot{width:17%}.pitch{aspect-ratio:68/106}.slot .pc.art{max-width:78%}.slot .tag{font-size:9px}.logo span{display:none}}
+@media(max-width:600px){.slot .pn{font-size:8.5px}.ph h1{font-size:30px}.slot{width:17%}.pitch{aspect-ratio:68/106}.slot .pc.art{max-width:78%}.slot .tag{font-size:9px}.logo span{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -344,6 +345,7 @@ async function initStore(){
 /* ======================= carta ======================= */
 function cardHTML(c, extra=''){
   const t = TYPES[c.type] ? c.type : 'standard';
+  if (!c.img && c.shot) c = {...c, img:c.shot, pesdb:null};
   const art = c.img && c.pesdb; /* carta inteira do pesdb já tem nome e geral desenhados */
   return `<div class="pc t-${t}${c.img?' has-img':''}${art?' art':''} ${extra}" title="${esc(c.name)} · ${esc(posL(c.pos))} · ${esc(styleL(c.style))}">
     ${c.img?`<img src="${esc(c.img)}" alt="" referrerpolicy="no-referrer" loading="lazy"${c.shot?` data-alt="${esc(c.shot)}"`:''}>`:''}<div class="ini">${esc(initials(c.name))}</div>
@@ -466,10 +468,14 @@ function pitchHTML(f, r){
     /* espreme um pouco para as cartas não saírem do campo */
     const x0 = s.x ?? POS[s.pos]?.x ?? 50, y0 = s.y ?? POS[s.pos]?.y ?? 50;
     const x = 9 + Math.min(100,Math.max(0,x0))*.82, y = 9 + Math.min(100,Math.max(0,y0))*.83;
-    const inner = pk && pk.card ? cardHTML(pk.card)
+    const c = pk && pk.card;
+    const inner = c ? cardHTML(c.shot || !s.shot ? c : {...c, shot:s.shot})
+      : s.shot ? cardHTML({name:s.player||posL(s.pos), pos:s.pos, img:s.shot, type:'standard'})
       : `<div class="ghostc pc-ghost">${esc(posL(s.pos))}<small>${esc(s.player||'')}</small></div>`;
-    const tag = pk && pk.card ? `<span class="tag ${pk.stK}">${esc(styleL(pk.card.style))}</span>` : `<span class="tag">${esc(styleL(s.style))}</span>`;
-    return `<div class="slot" id="slot${i}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%"><div class="pc-wrap" style="width:100%;max-width:86px;display:flex;justify-content:center">${inner}</div>${tag}</div>`;
+    const st = (c && c.style) || s.style;
+    const tag = `<span class="tag ${c?pk.stK||'':''}">${esc(st?styleL(st):posL(s.pos))}</span>`;
+    const nm = c ? c.name : s.player;
+    return `<div class="slot" id="slot${i}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%"><div class="pc-wrap" style="width:100%;max-width:86px;display:flex;justify-content:center">${inner}</div>${nm?`<span class="pn">${esc(nm)}</span>`:''}${tag}</div>`;
   }).join('');
 }
 function sideHTML(f, r){
@@ -542,10 +548,15 @@ function placeByName(f, cards){
   const rest = f.slots.map((s,i)=>fixed[i]?null:s).filter(Boolean);
   const r = rest.length ? assign({slots:rest}, cards.filter(c=>!used.has(c.id))) : {picks:[]};
   let k = 0;
-  return f.slots.map((s,i)=> fixed[i] ? {slot:s, card:fixed[i], ...fit(fixed[i], s)} : r.picks[k++] || {slot:s, card:null});
+  return f.slots.map((s,i)=>{ if (fixed[i]) return {slot:s, card:fixed[i], ...fit(fixed[i], s)};
+    /* nome do print que não está nas suas cartas: mostra a carta da base mesmo assim */
+    if (s.player && DB){ const m = dbPick(s.player, s.ovr, s.pos); if (m){ const c = dbCard(m, s.ovr, {shot:s.shot||null}); return {slot:s, card:c, ...fit(c, s)}; } }
+    if (s.player) return {slot:s, card:{id:'x', name:s.player, pos:s.pos, style:s.style, img:s.shot||null, type:'standard'}, posK:'ok', stK:'ok'};
+    return r.picks[k++] || {slot:s, card:null}; });
 }
 function myPitch(){
   const f = myForm(); if (!f) return '';
+  if (!DB) getDB().then(()=>{ if (view()==='cartas') render(); });
   const tit = S.cards.filter(c=>grpOf(c)==='titular');
   return `<div class="pitch" style="max-width:520px">${pitchHTML(f, {picks:placeByName(f, tit)})}</div>`;
 }
@@ -902,7 +913,16 @@ async function getNames(){
   for (const n of list) set.set(n, n.replace(/\b\w/g, ch=>ch.toUpperCase()));
   for (const n of extra) set.set(nkey(n), n);
   const byFirst = {}; for (const k of set.keys()){ (byFirst[k[0]] ||= []).push(k); }
-  return NAMES = {set, byFirst};
+  /* nome curto como o jogo mostra (Haaland, De Bruyne, Vini Jr.): base < meta < suas cartas */
+  const short = new Map();
+  const addS = n => { const w = nkey(n).split(' '); if (w.length<2) return;
+    const l1 = w[w.length-1], l2 = w.slice(-2).join(' ');
+    if (l1.length>=4 && !UI_WORDS.has(l1)) short.set(l1, n); if (w.length>2) short.set(l2, n); short.set(w[0]+' '+l1, n); };
+  [...DB.cards].sort((a,b)=>a.max-b.max).forEach(c=>addS(c.name));
+  Object.values(META?.positions||{}).flat().forEach(c=>addS(c.name));
+  S.cards.filter(c=>!c.demo).forEach(c=>addS(c.name));
+  short.set('vini jr', 'Vinícius Júnior'); short.set('vinicius jr', 'Vinícius Júnior');
+  return NAMES = {set, byFirst, short};
 }
 function lev(a, b, max){
   if (Math.abs(a.length-b.length) > max) return max+1;
@@ -966,6 +986,7 @@ async function ocrScan(canvas, onp, boost){
           const max = key.length>=12 ? 2 : 1;
           hit = (N.byFirst[key[0]]||[]).find(n=>Math.abs(n.length-key.length)<=max && lev(n,key,max)<=max) || null;
         }
+        if (!hit && N.short.has(key) && (len>1 || key.length>=5)){ names.push({name:N.short.get(key), b:box(win), h:box(win).y1-box(win).y0, sh:len===1?key:null}); win.forEach(x=>used.add(x)); continue; }
         if (!hit) continue;
         const exact = nkey(win.map(x=>x.t).join(' '))===hit;
         names.push({name: exact ? win.map(x=>x.t).join(' ').replace(/[^\wÀ-ú .'-]/g,'') : N.set.get(hit), b:box(win), h:box(win).y1-box(win).y0});
@@ -973,7 +994,10 @@ async function ocrScan(canvas, onp, boost){
       }
     }
   }
-  return {W:c.width, H:c.height, names, nums, poss, styles, k, text:data.text||''};
+  /* nome curto de uma palavra que faz parte de outro nome lido (Mohamed + Salah = Mohamed Salah): fica só o completo */
+  const keys = names.map(x=>nkey(x.name));
+  const names2 = names.filter((x,i)=>!x.sh || !keys.some((k,j)=>j!==i && k!==keys[i] && k.split(' ').includes(x.sh)));
+  return {W:c.width, H:c.height, names:names2, nums, poss, styles, k, text:data.text||''};
 }
 const ctr = b => [(b.x0+b.x1)/2, (b.y0+b.y1)/2];
 const dist = (a,b) => { const [ax,ay]=ctr(a), [bx,by]=ctr(b); return Math.hypot((ax-bx)*2, ay-by); };
@@ -1016,7 +1040,12 @@ async function readOCR(){
       const shot = crops[0], sm = document.createElement('canvas'); const kk = Math.min(1, 520/shot.width); sm.width=shot.width*kk; sm.height=shot.height*kk; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
       /* estilo: o da carta na base, se não leu escrito */
       const styleOf = s => s.st?.v || (s.nm ? styleKey(dbPick(s.nm.name, null, s.pos)?.style, dbPick(s.nm.name, null, s.pos)?.defStyle) : null);
-      const read = slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:styleOf(s), player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100)}; });
+      /* foto do print: a carta fica em cima do nome (ou embaixo da sigla) */
+      const shotOf = s => { const a = s.nm || s, h = a.h || 20, [cx] = ctr(a.b);
+        const top = s.nm ? a.b.y0 - h*5.5 : a.b.y0 - h*.6, bot = s.nm ? a.b.y1 + h*.3 : a.b.y1 + h*5;
+        const bw = (bot-top)*.75, bx = [Math.max(0,cx-bw/2)/r.W, Math.max(0,top)/r.H, Math.min(r.W,cx+bw/2)/r.W, Math.min(r.H,bot)/r.H];
+        try{ return thumb(shot, bx, 96, .7); }catch(_){ return null; } };
+      const read = slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:styleOf(s), player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100), shot:s.nm||s.h?shotOf(s):null}; });
       /* faltou gente: completa com um 4-3-3 nas posições que não apareceram (você corrige na tela seguinte) */
       if (read.length < 11){ const need = (PRESETS[esq] || PRESETS['4-3-3']).slice(); for (const s of read){ const i = need.indexOf(s.pos); if (i>=0) need.splice(i,1); }
         const extra = layout(need.slice(0, 11-read.length).map(p=>({pos:p, style:null, player:'', ovr:null, x:null, y:null}))); read.push(...extra); }
@@ -1187,9 +1216,13 @@ async function savePending(){
       await getDB();
       const names = new Set(f.slots.filter(x=>x.player).map(x=>nkey(x.player)));
       for (const c of S.cards){ if (names.has(nkey(c.name)) && c.grupo!=='titular'){ c.grupo = 'titular'; await saveItem('card', c); } else if (!names.has(nkey(c.name)) && c.grupo==='titular' && names.size>=8){ c.grupo = 'reserva'; await saveItem('card', c); } }
-      for (const sl of f.slots){ if (!sl.player || S.cards.some(c=>nkey(c.name)===nkey(sl.player))) continue;
-        const m = dbPick(sl.player, sl.ovr, sl.pos); if (!m) continue;
-        const c = dbCard(m, sl.ovr, {grupo:'titular'}); sl.player = c.name; S.cards.push(c); await saveItem('card', c); }
+      for (const sl of f.slots){ if (!sl.player) continue;
+        const have = S.cards.find(c=>nkey(c.name)===nkey(sl.player));
+        if (have){ if (sl.shot && !have.shot){ have.shot = sl.shot; await saveItem('card', have); } continue; }
+        const m = dbPick(sl.player, sl.ovr, sl.pos);
+        if (!m){ const c = {id:'c'+uid(), name:sl.player.slice(0,40), pos:sl.pos, alt:[], ovr:null, style:sl.style||null, type:'standard', img:sl.shot||null, grupo:'titular', created:Date.now()};
+          S.cards.push(c); await saveItem('card', c); continue; }
+        const c = dbCard(m, sl.ovr, {grupo:'titular', shot:sl.shot||null}); sl.player = c.name; S.cards.push(c); await saveItem('card', c); }
     }
     const i = S.forms.findIndex(x=>x.id===f.id); if (i>=0) S.forms[i] = f; else S.forms.unshift(f);
     if (!f.mine) S.selForm = f.id; S.result = null; closeDlg(); toast(f.mine ? 'Minha formação salva.' : 'Formação salva.');
