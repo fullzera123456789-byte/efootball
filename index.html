@@ -472,7 +472,8 @@ function pitchHTML(f, r){
     const inner = c ? cardHTML(c.shot || !s.shot ? c : {...c, shot:s.shot})
       : s.shot ? cardHTML({name:s.player||posL(s.pos), pos:s.pos, img:s.shot, type:'standard'})
       : `<div class="ghostc pc-ghost">${esc(posL(s.pos))}<small>${esc(s.player||'')}</small></div>`;
-    const st = (c && c.style) || s.style;
+    let st = (c && c.style) || s.style;
+    if (!st && DB && (c?.name || s.player)){ const m = dbPick(c?.name || s.player, c?.ovr, c?.pos || s.pos); if (m) st = styleKey(m.style, m.defStyle); }
     const tag = `<span class="tag ${c?pk.stK||'':''}">${esc(st?styleL(st):posL(s.pos))}</span>`;
     const nm = c ? c.name : s.player;
     return `<div class="slot" id="slot${i}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%"><div class="pc-wrap" style="width:100%;max-width:86px;display:flex;justify-content:center">${inner}</div>${nm?`<span class="pn">${esc(nm)}</span>`:''}${tag}</div>`;
@@ -558,7 +559,7 @@ function myPitch(){
   const f = myForm(); if (!f) return '';
   if (!DB) getDB().then(()=>{ if (view()==='cartas') render(); });
   const tit = S.cards.filter(c=>grpOf(c)==='titular');
-  return `<div class="pitch" style="max-width:520px">${pitchHTML(f, {picks:placeByName(f, tit)})}</div>`;
+  return `<div class="pitch" style="max-width:520px">${pitchHTML(f, {picks:placeByName(f, tit).map(p=>({...p, stK:''}))})}</div>`;
 }
 function renderForms(){
   $('app').innerHTML = `<div class="ph"><div><h1>Formações de referência</h1><p>Prints das escalações dos melhores jogadores. A página lê o esquema, a posição e o estilo de jogo de cada jogador.</p></div>
@@ -942,14 +943,19 @@ function styleIndex(){
   return out.sort((a,b)=>b[0].length-a[0].length);
 }
 /* lê o texto do print e acha nomes, gerais, posições e estilos, com a posição de cada um na imagem */
-async function ocrScan(canvas, onp, boost){
+let WHITE_T = 175;
+async function ocrScan(canvas, onp, boost, wt){
   const w = await getOCR(onp);
   /* aumenta prints pequenos e deixa em cinza com mais contraste */
   /* só aumenta prints pequenos; filtros de contraste estragavam a leitura de nomes sobre o campo */
   /* 2ª tentativa (boost): aumenta mais e põe em cinza com contraste */
   const k = boost ? Math.max(1.5, Math.min(3, 2200/canvas.width)) : (canvas.width < 1100 ? Math.min(2, 1400/canvas.width) : 1);
   const c = document.createElement('canvas'); c.width = Math.round(canvas.width*k); c.height = Math.round(canvas.height*k);
-  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; if (boost) g.filter = 'grayscale(1) contrast(1.6)'; g.drawImage(canvas, 0, 0, c.width, c.height);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; if (boost===true) g.filter = 'grayscale(1) contrast(1.6)'; g.drawImage(canvas, 0, 0, c.width, c.height);
+  /* modo 'white': só texto branco (nomes nas faixas escuras), vira preto no branco; tira grama e arte das cartas */
+  if (boost==='white'){ const id = g.getImageData(0,0,c.width,c.height), d = id.data;
+    for (let i=0;i<d.length;i+=4){ const mn = Math.min(d[i],d[i+1],d[i+2]), mx = Math.max(d[i],d[i+1],d[i+2]); const v = (mn>(wt||WHITE_T) && mx-mn<60) ? 0 : 255; d[i]=d[i+1]=d[i+2]=v; }
+    g.putImageData(id,0,0); }
   const {data} = await withTimeout(w.recognize(c), 120000, 'a leitura do print demorou demais');
   const N = await getNames(), SI = styleIndex();
   const mk = x => ({t:x.text.trim(), n:nkey(x.text), b:x.bbox});
@@ -986,6 +992,8 @@ async function ocrScan(canvas, onp, boost){
           const max = key.length>=12 ? 2 : 1;
           hit = (N.byFirst[key[0]]||[]).find(n=>Math.abs(n.length-key.length)<=max && lev(n,key,max)<=max) || null;
         }
+        /* nome cortado na tela (Sol Camp…): completa se só um nome começa assim */
+        if (!hit && len>1 && key.length>=7){ const c = (N.byFirst[key[0]]||[]).filter(n=>n.startsWith(key) && n.length-key.length<=8); if (c.length===1) hit = c[0]; }
         if (!hit && N.short.has(key) && (len>1 || key.length>=5)){ names.push({name:N.short.get(key), b:box(win), h:box(win).y1-box(win).y0, sh:len===1?key:null}); win.forEach(x=>used.add(x)); continue; }
         if (!hit) continue;
         const exact = nkey(win.map(x=>x.t).join(' '))===hit;
@@ -1018,43 +1026,106 @@ async function readOCR(){
     else if (t && i===0) t.textContent = `Preparando o leitor (só demora na primeira vez)${m.progress?` ${Math.round(m.progress*100)}%`:''}…`; };
   try{
     if (kind==='form'){
-      let r = await ocrScan(crops[0], prog(0));
       await getDB();
-      /* leu pouco: tenta de novo com a imagem tratada e fica com a leitura melhor */
-      if (r.names.length + r.poss.length < 6){ const t=$('rt'); if (t) t.textContent='Tentando ler de outro jeito…';
-        try{ const r2 = await ocrScan(crops[0], ()=>{}, true); if (r2.names.length + r2.poss.length > r.names.length + r.poss.length) r = r2; }catch(_){} }
-      /* esquema escrito no print (ex. 4-2-1-3) */
+      const src = crops[0], W0 = src.width, H0 = src.height;
+      /* várias leituras (texto branco primeiro: é como os nomes aparecem no jogo) e junta tudo na escala do print */
+      const nb = (r, b) => ({x0:b.x0/r.W*W0, x1:b.x1/r.W*W0, y0:b.y0/r.H*H0, y1:b.y1/r.H*H0});
+      const all = {names:[], poss:[], nums:[], styles:[], text:''};
+      const inside = (b, o) => { const [cx,cy] = ctr(b); return cx>=o.x0-4 && cx<=o.x1+4 && cy>=o.y0-4 && cy<=o.y1+4; };
+      const merge = r => { for (const f of ['poss','nums','styles']) all[f].push(...r[f].map(x=>({...x, b:nb(r,x.b)})));
+        all.text += '\n' + r.text;
+        for (const x of r.names){ const b = nb(r, x.b), k = nkey(x.name);
+          if (all.names.some(o=>inside(b, o.b) || inside(o.b, b))) continue;
+          all.names.push({...x, b, h:b.y1-b.y0}); } };
+      const passes = [[0,'white',160],[1,'white',200],[2,false],[3,true]];
+      for (const [i, mode, t] of passes){
+        if (i===1 && new Set(all.names.map(x=>nkey(x.name))).size>=11) break;
+        if (i===2 && all.names.length>=6) break;
+        const tx=$('rt'); if (tx && i) tx.textContent = `Lendo de novo de outro jeito (${i+1} de 4)…`;
+        try{ merge(await ocrScan(src, i ? ()=>{} : prog(0), mode, t)); }catch(e){ if (!i) throw e; }
+        if (!$('rp')) return; /* cancelou */
+      }
+      const r = {W:W0, H:H0, ...all};
+      /* esquema escrito no print (ex. 4-2-2-2) */
       const esq = (String(r.text).replace(/\s/g,'').match(/[345]-[1-5]-[1-5](?:-[1-5])?/)||[])[0];
-      const slots = r.poss.map(p=>({b:p.b, h:p.b.y1-p.b.y0, pos:p.v}));
-      attach(slots, r.names, 8, 'nm');
-      /* nomes sem sigla de posição perto: viram posição no lugar do nome, com a posição da carta na base */
-      const usedN = new Set(slots.map(x=>x.nm).filter(Boolean));
-      const usedK = new Set([...usedN].map(x=>nkey(x.name)));
-      for (const nm of r.names){ if (usedN.has(nm) || usedK.has(nkey(nm.name)) || slots.length>=11) continue;
-        const m = dbPick(nm.name, r.nums.length?null:null, null);
-        if (!m) continue;
-        slots.push({b:nm.b, h:nm.h, pos:m.pos, nm}); usedN.add(nm); usedK.add(nkey(nm.name)); }
+      /* cada nome é um jogador; a sigla e o geral ficam na carta, logo acima do nome */
+      const above = (nm, list) => { const [cx] = ctr(nm.b), w = Math.max(nm.b.x1-nm.b.x0, nm.h*6);
+        let best = null, bd = 1e9;
+        for (const it of list){ const [x,y] = ctr(it.b); if (Math.abs(x-cx) > w*.75 || y > nm.b.y0 + nm.h*.3 || y < nm.b.y0 - nm.h*8) continue;
+          /* a sigla/geral é de quem estiver mais perto (cada carta tem a sua) */
+          if (r.names.some(o=>o!==nm && o.b.y0 >= y && dist(o.b, it.b) < dist(nm.b, it.b))) continue;
+          const d = nm.b.y0 - y; if (d < bd){ bd = d; best = it; } }
+        return best; };
+      /* mesmo nome em dois lugares (ex.: painel do lado): fica o que está numa carta (sigla/geral em cima) */
+      { const sc = nm => (above(nm, r.poss)?2:0) + (above(nm, r.nums)?1:0), best = new Map();
+        const xs = r.names.map(n=>ctr(n.b)[0]).sort((a,b)=>a-b), mx = xs[xs.length>>1] || 0;
+        for (const nm of r.names){ const k = nkey(nm.name), o = best.get(k);
+          if (!o || sc(nm) > sc(o) || (sc(nm)===sc(o) && Math.abs(ctr(nm.b)[0]-mx) < Math.abs(ctr(o.b)[0]-mx))) best.set(k, nm); }
+        r.names = [...best.values()];
+        /* nome fora do desenho do time (menu, painel do lado): só fica se for carta sua */
+        const onCard = r.names.filter(n=>sc(n)>0);
+        if (onCard.length >= 5){ const X = onCard.map(n=>ctr(n.b)[0]), Y = onCard.map(n=>ctr(n.b)[1]);
+          const ax = Math.min(...X), bx = Math.max(...X), ay = Math.min(...Y), by = Math.max(...Y), mxg = (bx-ax)*.2, myg = (by-ay)*.2;
+          r.names = r.names.filter(n=>{ const [x,y] = ctr(n.b); return sc(n)>0 || S.cards.some(c=>!c.demo && nkey(c.name)===nkey(n.name)) || (x>=ax-mxg && x<=bx+mxg && y>=ay-myg && y<=by+myg); }); } }
+      let slots;
+      if (r.names.length){
+        slots = r.names.slice(0, 11).map(nm=>{
+          const lab = above(nm, r.poss), ov = above(nm, r.nums);
+          const mine = S.cards.find(c=>!c.demo && nkey(c.name)===nkey(nm.name));
+          const m = dbPick(nm.name, ov?.v||mine?.ovr||null, lab?.v||mine?.pos||null);
+          return {b:nm.b, h:nm.h, nm, ovr:ov?.v||null, pos: lab?.v || mine?.pos || m?.pos || 'CMF'}; });
+      } else {
+        slots = r.poss.map(p=>({b:p.b, h:p.b.y1-p.b.y0, pos:p.v})).slice(0, 11);
+      }
       /* goleiro quase sempre fica embaixo e o leitor às vezes perde: completa */
-      if (slots.length && slots.length < 11 && !slots.some(x=>x.pos==='GK')) slots.push({pos:'GK', h:20, b:{x0:r.W*.48, x1:r.W*.52, y0:r.H*.9, y1:r.H*.94}});
+      if (slots.length && slots.length < 11 && !slots.some(x=>x.pos==='GK')) slots.push({pos:'GK', h:20, b:{x0:r.W*.48, x1:r.W*.52, y0:r.H*.9, y1:r.H*.94}, fake:true});
       attach(slots, r.styles, 10, 'st');
-      const shot = crops[0], sm = document.createElement('canvas'); const kk = Math.min(1, 520/shot.width); sm.width=shot.width*kk; sm.height=shot.height*kk; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
-      /* estilo: o da carta na base, se não leu escrito */
-      const styleOf = s => s.st?.v || (s.nm ? styleKey(dbPick(s.nm.name, null, s.pos)?.style, dbPick(s.nm.name, null, s.pos)?.defStyle) : null);
+      const shot = src, sm = document.createElement('canvas'); const kk = Math.min(1, 520/shot.width); sm.width=shot.width*kk; sm.height=shot.height*kk; sm.getContext('2d').drawImage(shot,0,0,sm.width,sm.height);
+      /* estilo: o da sua carta, senão o da carta na base */
+      const styleOf = s => { if (s.st?.v) return s.st.v; if (!s.nm) return null;
+        const mine = S.cards.find(c=>!c.demo && nkey(c.name)===nkey(s.nm.name)); if (mine?.style) return mine.style;
+        const m = dbPick(s.nm.name, s.ovr, s.pos); return m ? styleKey(m.style, m.defStyle) : null; };
       /* foto do print: a carta fica em cima do nome (ou embaixo da sigla) */
       const shotOf = s => { const a = s.nm || s, h = a.h || 20, [cx] = ctr(a.b);
         const top = s.nm ? a.b.y0 - h*5.5 : a.b.y0 - h*.6, bot = s.nm ? a.b.y1 + h*.3 : a.b.y1 + h*5;
         const bw = (bot-top)*.75, bx = [Math.max(0,cx-bw/2)/r.W, Math.max(0,top)/r.H, Math.min(r.W,cx+bw/2)/r.W, Math.min(r.H,bot)/r.H];
         try{ return thumb(shot, bx, 96, .7); }catch(_){ return null; } };
-      const read = slots.slice(0,11).map(s=>{ const [x,y] = ctr(s.b); return {pos:s.pos, style:styleOf(s), player:s.nm?.name||'', ovr:null, x:clamp(x/r.W*100), y:clamp(y/r.H*100), shot:s.nm||s.h?shotOf(s):null}; });
-      /* faltou gente: completa com um 4-3-3 nas posições que não apareceram (você corrige na tela seguinte) */
+      /* lugar no campo igual ao print: estica o desenho do time para o campo todo, goleiro embaixo */
+      const real = slots.filter(s=>!s.fake), xs = real.map(s=>ctr(s.b)[0]), ys = real.filter(s=>s.pos!=='GK').map(s=>ctr(s.b)[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const place = s => { const [x,y] = ctr(s.b);
+        if (s.fake) return [50, 92];
+        const px = x1-x0 > r.W*.05 ? 10 + (x-x0)/(x1-x0)*80 : clamp(x/r.W*100);
+        if (s.pos==='GK') return [px, 92];
+        return [px, y1-y0 > r.H*.05 ? 8 + (y-y0)/(y1-y0)*66 : clamp(y/r.H*100)]; };
+      const read = slots.slice(0,11).map(s=>{ const [x,y] = place(s); return {pos:s.pos, style:styleOf(s), player:s.nm?.name||'', ovr:s.ovr||null, x, y, shot:s.fake?null:shotOf(s)}; });
+      /* linhas do time com a mesma distância entre elas, como no jogo */
+      { const rw = [];
+        for (const s of read.filter(s=>s.pos!=='GK').sort((a,b)=>a.y-b.y)){ const last = rw[rw.length-1]; if (last && s.y - last.y0 < 7) last.s.push(s); else rw.push({y0:s.y, s:[s]}); }
+        if (rw.length >= 2 && rw.length <= 6) rw.forEach((row, i)=>row.s.forEach(s=>s.y = 8 + i*66/(rw.length-1))); }
+      /* faltou gente e o esquema está escrito: põe a vaga no buraco da linha que está com menos jogadores */
+      if (esq && read.length < 11){
+        const exp = esq.split('-').map(Number), rw = [];
+        for (const s of read.filter(s=>s.pos!=='GK').sort((a,b)=>b.y-a.y)){ const last = rw[rw.length-1]; if (last && last.y - s.y < 7){ last.s.push(s); last.y = s.y; } else rw.push({y:s.y, s:[s]}); }
+        if (rw.length === exp.length) rw.forEach((row, i)=>{ for (let n = row.s.length; n < exp[i] && read.length < 11; n++){
+          const xs = [4, ...row.s.map(s=>s.x).sort((a,b)=>a-b), 96]; let gx = 50, gw = -1;
+          for (let j=1;j<xs.length;j++){ const w = (xs[j]-xs[j-1]) * (j===1||j===xs.length-1 ? .7 : 1); if (w > gw){ gw = w; gx = j===1 ? Math.max(10, xs[1]-18) : j===xs.length-1 ? Math.min(90, xs[j-1]+18) : (xs[j]+xs[j-1])/2; } }
+          const last = i===exp.length-1;
+          const pos = i===0 ? (gx<28?'LB':gx>72?'RB':'CB') : last ? (exp[i]>=3 && gx<30?'LWF':exp[i]>=3 && gx>70?'RWF':'CF') : (i===1 && exp.length>3 ? (gx<25?'LMF':gx>75?'RMF':'DMF') : (gx<25?'LMF':gx>75?'RMF':exp.length>3?'AMF':'CMF'));
+          const ns = {pos, style:null, player:'', ovr:null, x:gx, y:row.y}; row.s.push(ns); read.push(ns); } });
+      }
+      /* faltou gente: completa com o esquema lido (ou 4-3-3) nas posições que não apareceram (você corrige na tela seguinte) */
       if (read.length < 11){ const need = (PRESETS[esq] || PRESETS['4-3-3']).slice(); for (const s of read){ const i = need.indexOf(s.pos); if (i>=0) need.splice(i,1); }
         const extra = layout(need.slice(0, 11-read.length).map(p=>({pos:p, style:null, player:'', ovr:null, x:null, y:null}))); read.push(...extra); }
       const form = {id:'f'+uid(), title:'Formação top', formation:'', teamStyle:null, partial: slots.length<11 ? slots.length : 0, none: !slots.length, esq: esq||'',
         slots: read,
         shot: sm.toDataURL('image/jpeg',.62), created: Date.now()};
-      /* esquema: conta defensores, meio e ataque */
+      /* esquema: o escrito no print; senão conta as linhas do desenho (de trás para frente) */
+      const rowsY = read.filter(s=>s.pos!=='GK' && s.y!=null).map(s=>s.y).sort((a,b)=>b-a), rows = [];
+      for (const y of rowsY){ if (rows.length && rows[rows.length-1].y - y < 6){ rows[rows.length-1].n++; rows[rows.length-1].y = y; } else rows.push({y, n:1}); }
+      const byRows = rows.map(x=>x.n).join('-');
       const L = form.slots.filter(s=>s.pos!=='GK').map(s=>POS[s.pos].line);
-      form.formation = [1,2,3].map(l=>L.filter(x=>x===l).length).filter(Boolean).join('-');
+      form.formation = esq || (rows.length>=3 && rows.length<=5 && read.length===11 ? byRows : [1,2,3].map(l=>L.filter(x=>x===l).length).filter(Boolean).join('-'));
       return reviewForm(form, true);
     }
     let all = [];
@@ -1214,6 +1285,13 @@ async function savePending(){
     if (!f.shot) layout(f.slots);
     if (f.mine){ for (const o of S.forms.filter(x=>x.mine && x.id!==f.id)){ await delItem('form', o.id); } S.forms = S.forms.filter(x=>!x.mine || x.id===f.id);
       await getDB();
+      /* vaga que o print não deixou ler: entra o seu titular que encaixa (depois as outras cartas suas da mesma posição) */
+      { const taken = new Set(f.slots.filter(x=>x.player).map(x=>nkey(x.player)));
+        for (const pool of [c=>grpOf(c)==='titular', c=>true]){
+          const empt = f.slots.filter(x=>!x.player); if (!empt.length) break;
+          const cand = S.cards.filter(c=>!c.demo && !taken.has(nkey(c.name)) && pool(c)); if (!cand.length) continue;
+          const res = assign({slots:empt}, cand);
+          res.picks.forEach((pk, i)=>{ if (pk.card && pk.posK!=='bad' && !taken.has(nkey(pk.card.name))){ empt[i].player = pk.card.name; empt[i].style = empt[i].style || pk.card.style; taken.add(nkey(pk.card.name)); } }); } }
       const names = new Set(f.slots.filter(x=>x.player).map(x=>nkey(x.player)));
       for (const c of S.cards){ if (names.has(nkey(c.name)) && c.grupo!=='titular'){ c.grupo = 'titular'; await saveItem('card', c); } else if (!names.has(nkey(c.name)) && c.grupo==='titular' && names.size>=8){ c.grupo = 'reserva'; await saveItem('card', c); } }
       for (const sl of f.slots){ if (!sl.player) continue;
