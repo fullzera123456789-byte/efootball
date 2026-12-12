@@ -365,13 +365,15 @@ function fit(card, slot){
   else pos = -400;
   if ((slot.pos==='GK') !== (card.pos==='GK')) pos = -1000;
   let st = 0, stK = 'bad';
-  if (slot.style && card.style === slot.style){ st = 45; stK='ok'; }
-  else if (slot.style && famOf(slot.style).some(f=>f.includes(card.style))){ st = 22; stK='mid'; }
+  if (slot.style && card.style === slot.style){ st = 130; stK='ok'; }
+  else if (slot.style && famOf(slot.style).some(f=>f.includes(card.style))){ st = 55; stK='mid'; }
   else if (!slot.style){ stK='mid'; }
   /* força: geral (ou máximo) e bônus se a carta está no top 10 do meta da posição */
   const ovr = (Number(card.max||card.ovr)||70) - 70;
   const meta = card.pesdb && META?.positions?.[slot.pos]?.some(m=>m.id===card.pesdb) ? 18 : 0;
-  return {score: pos + st + ovr*1.6 + meta, posK, stK};
+  /* tenho o mesmo jogador do cara: vai no mesmo lugar */
+  const same = slot.player && nkey(slot.player) === nkey(card.name) && pos > 0 ? 400 : 0;
+  return {score: pos + st + ovr*1.2 + meta*.5 + same, posK, stK, same:!!same};
 }
 /* algoritmo húngaro (maximiza a soma dos encaixes) */
 function hungarian(cost){ // cost[n][m], n<=m, minimiza
@@ -412,7 +414,7 @@ function render(){
 }
 const demoNote = () => S.demo ? `<p class="note">Você está vendo um exemplo com cartas e formação de mentira. <button class="btn sm ghost" data-act="cleardemo">Tirar exemplo</button></p>` : '';
 
-S.field = 'ref';
+S.field = 'ref'; /* o campo do Montar é sempre o da referência */
 /* formação em campo: a da referência, ou a minha com os estilos emprestados da referência (mesma posição) */
 function activeForm(f){
   const m = myForm();
@@ -447,14 +449,13 @@ function renderBuild(){
   }
   const F = activeForm(f);
   const r = S.result && S.result.formId===F.id ? S.result : null;
-  $('app').innerHTML = `<div class="ph"><div><h1>Montar time</h1><p>Escolha a formação de referência e aperte Montar. Cada posição recebe a sua carta que mais combina com a posição e o estilo de jogo do original.</p></div></div>
+  $('app').innerHTML = `<div class="ph"><div><h1>Montar time</h1><p>Escolha a formação de referência e aperte Alterar. Seu time fica no mesmo esquema do cara: se você tem o mesmo jogador, ele entra no mesmo lugar; se não, entra a sua melhor carta com a mesma característica (artilheiro no lugar do artilheiro, pivô no lugar do pivô). O time novo fica salvo em Meu time.</p></div></div>
     <div class="bar">
       <select id="formSel" aria-label="Formação de referência">${forms.map(x=>`<option value="${esc(x.id)}"${x.id===f.id?' selected':''}>${esc(x.title||'Formação')} · ${esc(x.formation||'')}</option>`).join('')}</select>
-      <button class="btn pri" data-act="build">${r?'Refazer ao vivo':'Montar meu time'}</button>
+      <button class="btn pri" data-act="build">Alterar</button>
       <button class="btn" data-act="print" data-kind="cards">${ICON_PRINT}Adicionar cartas</button>
       <button class="btn ghost" data-act="delform" data-id="${esc(f.id)}">Apagar esta formação</button>
     </div>
-    <div class="seg" role="group" aria-label="Formação em campo" style="margin:-4px 0 14px"><button class="f" data-field="ref" aria-pressed="${S.field!=='mine'}">Campo igual à referência</button><button class="f" data-field="mine" aria-pressed="${S.field==='mine'}"${myForm()?'':' disabled title="Printe sua formação em Meu time"'}>Na minha formação${myForm()?' · '+esc(myForm().formation||''):''}</button></div>
     ${tecHTML(f)}
     <div class="build">
       <div><div class="pitch" id="pitch">${pitchHTML(F, r)}</div>
@@ -489,8 +490,8 @@ function sideHTML(f, r){
       <div><h2 style="margin:0">Parecido com a referência</h2><div class="muted">${ok} de ${r.picks.length} posições com a mesma posição e o mesmo estilo</div></div></div>
       <div class="rows">${r.picks.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span>
         <div class="who"><b>${p.card?esc(p.card.name):'Sem carta'}</b><span>${p.card?`${esc(p.card.ovr||'')} · ${esc(posL(p.card.pos))} · ${esc(styleL(p.card.style))}`:'Você não tem carta para essa posição'}</span></div>
-        <span class="chip ${p.card?(p.stK==='ok'&&p.posK==='ok'?'ok':p.posK==='bad'||p.stK==='bad'?'bad':'mid'):'bad'}">${!p.card?'falta':p.stK==='ok'&&p.posK==='ok'?'igual':p.posK!=='ok'?'adaptado':p.stK==='mid'?'estilo parecido':'outro estilo'}</span></div>`).join('')}</div></div>
-    <div class="card panel"><button class="btn pri" data-act="saveteam" style="width:100%">Salvar como meu time</button><p class="note" style="margin-bottom:0">Os 11 viram titulares, as reservas vão para Reservas e o resto para Não relacionados.</p></div>
+        <span class="chip ${p.card?(p.stK==='ok'&&p.posK==='ok'?'ok':p.posK==='bad'||p.stK==='bad'?'bad':'mid'):'bad'}">${!p.card?'falta':p.same?'mesmo jogador':p.stK==='ok'&&p.posK==='ok'?'igual':p.posK!=='ok'?'adaptado':p.stK==='mid'?'estilo parecido':'outro estilo'}</span></div>`).join('')}</div></div>
+    <div class="card panel"><p class="note" style="margin:0 0 10px">Salvo em Meu time: os 11 viraram titulares, as reservas foram para Reservas e o resto para Não relacionados.</p><a class="btn" href="#cartas" style="width:100%;justify-content:center">Ver meu time</a></div>
     ${r.bench.length?`<div class="card panel"><h2>Reservas</h2><div class="bench">${r.bench.map(c=>cardHTML(c)).join('')}</div></div>`:''}
     ${miss.length?`<div class="card panel"><h2>Para ficar igual</h2><div class="rows">${miss.map(p=>`<div class="row"><span class="pos">${esc(posL(p.slot.pos))}</span><div class="who"><b>Procure: ${esc(styleL(p.slot.style))}</b><span>na posição ${esc(posL(p.slot.pos))}${p.slot.player?`, como ${esc(p.slot.player)}`:''}</span></div><span class="chip bad">falta</span></div>`).join('')}</div></div>`:''}
     <div class="card panel"><h2>Análise do técnico</h2><div class="coach" id="coach">${esc(r.coach||'')}</div></div>`;
@@ -515,12 +516,14 @@ async function build(){
     el.querySelector('.pc-wrap').innerHTML = p.card ? cardHTML(p.card,'pop') : `<div class="ghostc pop">${esc(posL(p.slot.pos))}<small>sem carta</small></div>`;
     el.querySelector('.tag').className = 'tag ' + (p.card ? p.stK : 'bad');
     el.querySelector('.tag').textContent = p.card ? styleL(p.card.style) : 'falta';
+    { let pn = el.querySelector('.pn'); if (!pn){ pn = document.createElement('span'); pn.className = 'pn'; el.querySelector('.tag').before(pn); } pn.textContent = p.card ? p.card.name : (p.slot.player ? 'no lugar de '+p.slot.player : ''); }
     const bp=$('bp'), bt=$('bt'); if (bp) bp.style.width = (k/order.length*100)+'%';
     if (bt) bt.textContent = p.card ? `${posL(p.slot.pos)}: ${p.card.name}` : `${posL(p.slot.pos)}: sem carta`;
   }
   S.result = {formId:f.id, picks:res.picks, bench:res.bench, coach:''};
+  await applyTeam(f, S.result);
   $('side').innerHTML = sideHTML(f, S.result);
-  if (btn) { btn.disabled = false; btn.textContent = 'Refazer ao vivo'; }
+  if (btn) { btn.disabled = false; }
   coach(f, S.result);
 }
 async function coach(f, r){
@@ -545,7 +548,7 @@ const refForms = () => S.forms.filter(f=>!f.mine);
 function placeByName(f, cards){
   /* quem está com nome no print vai exatamente para aquele lugar; o resto o site encaixa */
   const used = new Set(), fixed = f.slots.map(s=>{ if (!s.player) return null;
-    const c = cards.find(x=>!used.has(x.id) && nkey(x.name)===nkey(s.player)); if (c){ used.add(c.id); return c; } return null; });
+    const c = (s.cid && cards.find(x=>x.id===s.cid && !used.has(x.id))) || cards.find(x=>!used.has(x.id) && nkey(x.name)===nkey(s.player)); if (c){ used.add(c.id); return c; } return null; });
   const rest = f.slots.map((s,i)=>fixed[i]?null:s).filter(Boolean);
   const r = rest.length ? assign({slots:rest}, cards.filter(c=>!used.has(c.id))) : {picks:[]};
   let k = 0;
@@ -870,6 +873,18 @@ async function addCards(list, grupo, ocr){
   S.lastAdd = {ids, grupo, ocr}; S.filter = 'all';
   closeDlg(); toast(`${ids.length} cartas em ${GROUPS[grupo]}.`);
   if (location.hash !== '#cartas') location.hash = '#cartas'; else render();
+}
+/* Alterar: meu time passa a ser a formação da referência com as minhas cartas */
+async function applyTeam(f, r){
+  if (S.demo) return toast('No exemplo nada é salvo.');
+  for (const o of S.forms.filter(x=>x.mine)) await delItem('form', o.id);
+  S.forms = S.forms.filter(x=>!x.mine);
+  const mine = {id:'f'+uid(), mine:true, title:'Minha formação', formation:f.formation||'', teamStyle:f.teamStyle||null, from:f.id, created:Date.now(),
+    slots:f.slots.map((s,i)=>{ const c = r.picks[i]?.card; return {pos:s.pos, style:c?.style||s.style||null, player:c?.name||'', cid:c?.id||null, ovr:c?.ovr||null, x:s.x, y:s.y}; })};
+  S.forms.push(mine); await saveItem('form', mine);
+  const tit = new Set(r.picks.filter(p=>p.card).map(p=>p.card.id)), res = new Set(r.bench.map(c=>c.id));
+  for (const c of S.cards){ if (c.demo) continue; const g = tit.has(c.id)?'titular':res.has(c.id)?'reserva':'nao'; if (c.grupo!==g){ c.grupo = g; await saveItem('card', c); } }
+  lsSave(); toast('Meu time alterado e salvo.');
 }
 async function saveTeam(){
   const r = S.result; if (!r) return;
