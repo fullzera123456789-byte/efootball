@@ -700,6 +700,7 @@ function openDlg(title, body, foot){ $('dlgT').textContent = title; $('dlgB').in
 function closeDlg(){ $('dlg').close(); cap = null; }
 function startPrint(kind, grupo){
   cap = {kind, grupo: grupo || S.lastGrupo || 'titular'};
+  if (!S.sample){ getOCR().catch(()=>{}); getDB(); getNames().catch(()=>{}); } /* já vai carregando enquanto você printa */
   const what = kind==='form' ? 'o campo com a formação do jogador top' : kind==='myform' ? 'o campo da sua escalação no jogo' : 'os jogadores desse grupo';
   openDlg(kind==='form'?'Printar formação de referência':kind==='myform'?'Printar minha formação':'Printar minhas cartas', `
     ${kind==='cards'?`<div class="grp" role="group" aria-label="Esse print é de">${Object.entries(GROUPS).map(([k,l])=>`<button class="f" data-cg="${k}" aria-pressed="${cap.grupo===k}">${l}</button>`).join('')}</div>`:''}
@@ -745,9 +746,11 @@ async function fileToCanvas(f){
   } finally { URL.revokeObjectURL(url); }
 }
 async function gotFiles(files){
-  files = files.filter(f=>f && f.type.startsWith('image/'));
+  files = files.filter(f=>f && (f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic|heif)$/i.test(f.name||'')));
   if (!files.length) return toast('Isso não é uma imagem.');
-  const canvases = []; for (const f of files) canvases.push(await fileToCanvas(f));
+  const canvases = [];
+  for (const f of files){ try{ canvases.push(await fileToCanvas(f)); }catch(e){ toast(/heic|heif/i.test(f.type+f.name) ? 'Foto do iPhone (HEIC) não abre no navegador: tire um print da tela ou salve como JPG.' : 'Não consegui abrir essa imagem. Tente outro print (PNG ou JPG).'); } }
+  if (!canvases.length) return;
   showCrop(canvases);
 }
 /* recorte: arraste para escolher só a parte que interessa */
@@ -867,13 +870,27 @@ async function saveTeam(){
 const OCR_BASE = new URL('vendor/ocr/', location.href).href;
 let ocrW = null, NAMES = null;
 function loadScript(src){ return new Promise((ok,bad)=>{ const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=bad; document.head.appendChild(s); }); }
-async function getOCR(onp){
-  if (ocrW) return ocrW;
-  if (!window.Tesseract) await loadScript(OCR_BASE+'tesseract.min.js');
-  ocrW = await Tesseract.createWorker('por', 1, {workerPath:OCR_BASE+'worker.min.js', corePath:OCR_BASE+'core', langPath:OCR_BASE+'lang', gzip:true,
-    logger: m => onp && onp(m)});
-  await ocrW.setParameters({preserve_interword_spaces:'1'});
-  return ocrW;
+let ocrLog = null, ocrLoading = null;
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_,bad)=>setTimeout(()=>bad(new Error(msg)), ms))]);
+async function makeWorker(base, cdn){
+  if (!window.Tesseract) await loadScript(cdn ? 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js' : base+'tesseract.min.js');
+  const opt = cdn ? {} : {workerPath:base+'worker.min.js', corePath:base+'core', langPath:base+'lang', gzip:false};
+  return Tesseract.createWorker('por', 1, {...opt, logger: m => ocrLog && ocrLog(m)});
+}
+/* carrega o leitor (arquivos do próprio site; se falhar, de um CDN) com limite de tempo */
+function getOCR(onp){
+  if (onp) ocrLog = onp;
+  if (ocrW) return Promise.resolve(ocrW);
+  if (ocrLoading) return ocrLoading;
+  ocrLoading = (async()=>{
+    try{ ocrW = await withTimeout(makeWorker(OCR_BASE, false), 60000, 'o leitor demorou demais para carregar'); }
+    catch(e){ console.warn('leitor local falhou', e); window.Tesseract = undefined;
+      ocrW = await withTimeout(makeWorker(OCR_BASE, true), 90000, 'não consegui carregar o leitor (verifique a internet)'); }
+    await ocrW.setParameters({preserve_interword_spaces:'1'});
+    return ocrW;
+  })();
+  ocrLoading.catch(()=>{ ocrLoading = null; ocrW = null; });
+  return ocrLoading;
 }
 async function getNames(){
   if (NAMES) return NAMES;
@@ -911,7 +928,7 @@ async function ocrScan(canvas, onp){
   const k = Math.max(1, Math.min(3, 1800/canvas.width));
   const c = document.createElement('canvas'); c.width = Math.round(canvas.width*k); c.height = Math.round(canvas.height*k);
   const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.35)'; g.drawImage(canvas, 0, 0, c.width, c.height);
-  const {data} = await w.recognize(c);
+  const {data} = await withTimeout(w.recognize(c), 120000, 'a leitura do print demorou demais');
   const N = await getNames(), SI = styleIndex();
   const mk = x => ({t:x.text.trim(), n:nkey(x.text), b:x.bbox});
   const words = data.words.filter(x=>x.text && x.text.trim()).map(mk);
@@ -972,7 +989,7 @@ async function readOCR(){
   openDlg(kind==='form'?'Lendo a formação…':'Lendo as cartas…', `<div class="prog"><i id="rp" style="width:4%"></i></div><p class="muted" id="rt">Preparando o leitor (só demora na primeira vez).</p>`, `<button class="btn ghost" data-act="close">Cancelar</button>`);
   const prog = (i) => m => { const p=$('rp'), t=$('rt'); if (!p) return;
     if (m.status==='recognizing text'){ p.style.width = Math.round(((i + m.progress)/n)*100)+'%'; if (t) t.textContent = n>1?`Lendo a imagem ${i+1} de ${n}…`:'Lendo o print…'; }
-    else if (t && i===0) t.textContent = 'Preparando o leitor (só demora na primeira vez).'; };
+    else if (t && i===0) t.textContent = `Preparando o leitor (só demora na primeira vez)${m.progress?` ${Math.round(m.progress*100)}%`:''}…`; };
   try{
     if (kind==='form'){
       const r = await ocrScan(crops[0], prog(0));
